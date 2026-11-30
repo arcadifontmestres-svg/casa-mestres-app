@@ -9,6 +9,15 @@
 
 La vista de tot el grup serveix per consultar. Per programar produccions o consolidar necessitats, cal escollir el centre que les necessita. Les receptes sense ingredients no generen necessitats: cal completar la fitxa culinària.
 
+## Fitxes i etiquetes
+
+- La quantitat de producció mostra la unitat de la recepta (L, kg o racions). El rendiment de referència és la quantitat que s’obté amb la recepta completa. Si falta o contradiu el rang mínim/màxim, cal indicar-lo expressament abans de guardar.
+- La quantitat per envàs es proposa a partir del format de la base quan és inequívoc, i es pot revisar per a cada producció. Per exemple, 20 L en bosses de 0,5 L donen 40 etiquetes. Si sobra una fracció, l’última etiqueta indica el contingut real d’aquell envàs.
+- **Fitxa** i **Etiquetes** obren una vista prèvia amb el botó **Imprimir**. Les etiquetes es disposen en dues columnes per imprimir en fulls; no pressuposen una mida de rotlle d’impressora tèrmica.
+- Una producció antiga sense ingredients mostra un avís. Amb **Revisar producció**, es recalcula amb la recepta actual i es conserven el lot i una còpia de la versió anterior. Les necessitats pendents i els registres vinculats s’actualitzen sense duplicar-los. Si les necessitats ja s’han consolidat, el recàlcul queda bloquejat.
+- La fitxa mostra els ingredients sense quantitat com a pendents i els SCP com a segons necessitat; aquests no generen una quantitat de compra inventada. Les produccions noves han de tenir algun ingredient calculable.
+- L’envasat, la conservació, el procés i la vida útil es copien de la fitxa a la producció en guardar. Reimprimir no recalcula amb una recepta posterior ni valida la vida útil introduïda.
+
 ## Comprovació
 
 - `npm test` inclou una prova del mòdul amb el nucli real de l’aplicació.
