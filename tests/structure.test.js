@@ -18,7 +18,7 @@ assert.equal(packageJson.build.productName, 'ARCADI GESTIO RESTAURANT');
 assert.equal(packageJson.build.win.artifactName, 'ARCADI_GESTIO_RESTAURANT.exe');
 assert.match(index, /arcadi-runtime\.js/);
 assert.match(index, /arcadi-modules\.js/);
-assert.match(index, /ARCADI GESTIO RESTAURANT/);
+assert.match(index, /<title>GRUP TRÀFEC · GESTIÓ<\/title>/);
 
 for (let phase = 40; phase <= 67; phase += 1) {
   assert.match(modules, new RegExp(`(?:phase:\\s*${phase}|,\\s*${phase},)`), `Falta integrar la fase ${phase}`);

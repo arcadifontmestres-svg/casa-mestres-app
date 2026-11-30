@@ -19,20 +19,11 @@ function installStyles(){
   `;
   document.head.appendChild(s);
 }
-function companyProducts(){
-  const cid=A.context?.companyId||'';
-  return (A.state?.products||[])
-    .filter(x=>x.active!==false)
-    .filter(x=>!cid||!x.companyId||x.companyId===cid||x.scope==='CORPORATE')
-    .sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ca'));
+function companyRecords(key){
+  return A.scopedCollection(key).filter(x=>x.active!==false).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ca'));
 }
-function companyBases(){
-  const cid=A.context?.companyId||'';
-  return (A.state?.bases||[])
-    .filter(x=>x.active!==false)
-    .filter(x=>!cid||!x.companyId||x.companyId===cid||x.scope==='CORPORATE'||x.scope==='COMPANY')
-    .sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ca'));
-}
+function companyProducts(){return companyRecords('products')}
+function companyBases(){return companyRecords('bases')}
 function refreshProductPicker(){
   const details=document.querySelector('details[data-kfp="p"]');
   const list=details?.querySelector('.kflist');
@@ -40,10 +31,18 @@ function refreshProductPicker(){
   const products=companyProducts();
   list.innerHTML=products.length?products.map(x=>`<label class="kfpick" data-kfr="p" data-t="${esc(norm((x.code||'')+' '+(x.name||'')+' '+(x.family||'')))}"><input type="checkbox" data-kfc="p" value="${esc(x.id)}"><span>${esc(x.code?x.code+' · ':'')}${esc(x.name||'')}</span></label>`).join(''):'<div class="muted" style="padding:8px">No hi ha productes actius al catàleg mestre de l’empresa.</div>';
   const search=details.querySelector('[data-kfs="p"]');
-  if(search)search.oninput=e=>{
-    const z=norm(e.target.value);
-    details.querySelectorAll('[data-kfr="p"]').forEach(r=>r.style.display=!z||r.dataset.t.includes(z)?'':'none');
+  let family=details.querySelector('[data-kf-family]');
+  if(!family){family=document.createElement('select');family.dataset.kfFamily='1';family.setAttribute('aria-label','Família de magatzem');search?.after(family)}
+  family.innerHTML='<option value="">Totes les famílies</option>'+[...new Set(products.map(x=>x.family||'Sense família'))].sort((a,b)=>a.localeCompare(b,'ca')).map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('');
+  const applyFilter=()=>{
+    const z=norm(search?.value||'');
+    details.querySelectorAll('[data-kfr="p"]').forEach(r=>{
+      const item=products.find(x=>x.id===r.querySelector('input').value);
+      r.style.display=(!z||r.dataset.t.includes(z))&&(!family.value||(item?.family||'Sense família')===family.value)?'':'none';
+    });
   };
+  family.onchange=applyFilter;
+  if(search)search.oninput=applyFilter;
 }
 function selectedText(select,records){
   const id=select?.value||'';
