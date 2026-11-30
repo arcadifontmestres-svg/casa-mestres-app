@@ -13,7 +13,8 @@
     "test:catalog": "node tests/published-catalog.test.js",
     "test:catalog-ui": "node tests/catalog-ui.test.cjs",
     "test:production-ui": "node tests/production-ui.test.cjs",
-    "test:production-print-ui": "node tests/production-print-ui.test.cjs"
+    "test:production-print-ui": "node tests/production-print-ui.test.cjs",
+    "test:production-selection-ui": "node tests/production-selection-ui.test.cjs"
   },
   "engines": {
     "node": ">=22.12"
