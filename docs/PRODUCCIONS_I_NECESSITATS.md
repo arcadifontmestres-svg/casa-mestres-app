@@ -10,6 +10,8 @@
 
 La vista de tot el grup serveix per consultar. Per programar produccions o consolidar necessitats, cal escollir el centre que les necessita. Les receptes sense ingredients no generen necessitats: cal completar la fitxa culinària.
 
+Les comandes de compra manuals o assistides poden tenir les línies en text. Es conserven i no bloquegen la llista de necessitats, però les seves quantitats no es poden descomptar automàticament de «Ja demanat». La pantalla, la confirmació i les notes de la proposta avisen que cal revisar aquestes comandes a Compres abans d’autoritzar una nova compra. Les línies estructurades continuen restant-se amb les seves unitats.
+
 ## Fitxes i etiquetes
 
 - La quantitat de producció mostra la unitat de la recepta (L, kg o racions). El rendiment de referència és la quantitat que s’obté amb la recepta completa. Si falta o contradiu el rang mínim/màxim, cal completar la fitxa original una sola vegada amb el botó **Completar / editar la fitxa original**. No es demana introduir-lo en cada producció.

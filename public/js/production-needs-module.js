@@ -110,14 +110,16 @@ async function createProduction(r,t,q,date,who,notes,pid,options){
 }
 
 function groups(){const g={};(S().productForecasts||[]).filter(x=>x.status==='PREVISIO').forEach(x=>{const k=(x.productId||x.productName)+'|'+x.unit;if(!g[k])g[k]={...x,ids:[],qty:0,origins:[]};g[k].ids.push(x.id);g[k].qty+=n(x.qty);g[k].origins.push(x.origin||x.originType)});return Object.values(g)}
-function ordered(pid,u){return(S().purchaseOrders||[]).filter(o=>!['Cancel·lada','Rebutjada','Tancada'].includes(o.status)).reduce((sum,o)=>sum+(o.lines||[]).filter(x=>x.productId===pid).reduce((a,x)=>a+cv(x.qty,x.unit||u,u),0),0)}
-function renderForecast(){const rows=groups().map(x=>{const p=product(x.productId),stock=cv(n(p?.stock),p?.unit||x.unit,x.unit),ord=ordered(x.productId,x.unit),net=Math.max(0,x.qty-stock-ord);return`<tr><td><b>${e(x.productName)}</b></td><td>${x.qty.toFixed(3)} ${e(x.unit)}</td><td>${stock.toFixed(3)}</td><td>${ord.toFixed(3)}</td><td><b>${net.toFixed(3)} ${e(x.unit)}</b></td><td>${e([...new Set(x.origins)].join(' · '))}</td></tr>`}).join('');document.getElementById('view').innerHTML=`<div class="panel"><div class="toolbar"><button class="btn secondary" onclick="ProductionNeeds.renderKitchen()">← Cuina</button><button class="btn secondary" onclick="ProductionNeeds.renderProductions()">Produccions</button><button class="btn" onclick="ProductionNeeds.openProduction()">＋ Crear necessitat des d’una recepta</button><button class="btn" onclick="ProductionNeeds.closeForecast()">Tancar previsió / Generar proposta de compra</button></div></div><div class="notice"><b>Previsió, no compra:</b> acumula necessitats i, en tancar-la, resta estoc i quantitats ja demanades. La proposta queda pendent de Direcció.</div><div class="panel"><div class="tableWrap"><table><thead><tr><th>Producte</th><th>Previst</th><th>Estoc</th><th>Ja demanat</th><th>Necessitat neta</th><th>Origen</th></tr></thead><tbody>${rows||'<tr><td colspan="6">No hi ha necessitats pendents.</td></tr>'}</tbody></table></div></div>`}
+const openOrders=()=> (S().purchaseOrders||[]).filter(o=>o&&!['Cancel·lada','Rebutjada','Tancada'].includes(o.status));
+function manualOrderNotice(){const count=openOrders().filter(o=>o.lines&&!Array.isArray(o.lines)&&String(o.lines).trim()).length;return count?`${count} comandes en text pendents de revisar. Les seves quantitats no es resten de «Ja demanat». Revisa-les a Compres abans d’autoritzar una nova compra.`:''}
+function ordered(pid,u){return openOrders().reduce((sum,o)=>sum+(Array.isArray(o.lines)?o.lines:[]).filter(x=>x&&pid&&x.productId===pid).reduce((a,x)=>a+cv(x.qty,x.unit||u,u),0),0)}
+function renderForecast(){const manualNotice=manualOrderNotice();const rows=groups().map(x=>{const p=product(x.productId),stock=cv(n(p?.stock),p?.unit||x.unit,x.unit),ord=ordered(x.productId,x.unit),net=Math.max(0,x.qty-stock-ord);return`<tr><td><b>${e(x.productName)}</b></td><td>${x.qty.toFixed(3)} ${e(x.unit)}</td><td>${stock.toFixed(3)}</td><td>${ord.toFixed(3)}</td><td><b>${net.toFixed(3)} ${e(x.unit)}</b></td><td>${e([...new Set(x.origins)].join(' · '))}</td></tr>`}).join('');document.getElementById('view').innerHTML=`<div class="panel"><div class="toolbar"><button class="btn secondary" onclick="ProductionNeeds.renderKitchen()">← Cuina</button><button class="btn secondary" onclick="ProductionNeeds.renderProductions()">Produccions</button><button class="btn" onclick="ProductionNeeds.openProduction()">＋ Crear necessitat des d’una recepta</button><button class="btn" onclick="ProductionNeeds.closeForecast()">Tancar previsió / Generar proposta de compra</button></div></div><div class="notice"><b>Previsió, no compra:</b> acumula necessitats i, en tancar-la, resta estoc i quantitats ja demanades. La proposta queda pendent de Direcció.</div>${manualNotice?'<div class="notice" role="status">'+e(manualNotice)+'</div>':''}<div class="panel"><div class="tableWrap"><table><thead><tr><th>Producte</th><th>Previst</th><th>Estoc</th><th>Ja demanat</th><th>Necessitat neta</th><th>Origen</th></tr></thead><tbody>${rows||'<tr><td colspan="6">No hi ha necessitats pendents.</td></tr>'}</tbody></table></div></div>`}
 let consolidating=false;
 async function closeForecast(){
  if(consolidating)return;
  if(!ctx().centreId)return alert('Selecciona un centre de treball al selector superior per consolidar les necessitats.');
  if(!groups().length)return alert('No hi ha cap previsió pendent.');
- if(!confirm('Consolidar la previsió i generar una proposta pendent de Direcció?'))return;
+ if(!confirm('Consolidar la previsió i generar una proposta pendent de Direcció?'+(manualOrderNotice()?'\n\n'+manualOrderNotice():'')))return;
  consolidating=true;let code='',covered=false;
  try{
   await C().transaction(()=>{
@@ -127,7 +129,7 @@ async function closeForecast(){
    covered=!lines.length;
    if(lines.length){
     code='GS-COMP-PROP-'+Date.now().toString(36).toUpperCase();
-    (s.purchaseOrders??=[]).push({id:id('purchase'),companyId:c.companyId,centreId:c.centreId,scope:'CENTRE',code,date:day(),status:'Pendent autorització Direcció',source:'PREVISIO_PRODUCTES',lines,notes:'Direcció ha de decidir compra a proveïdor o traspàs entre centres.',createdAt:now,updatedAt:now});
+    (s.purchaseOrders??=[]).push({id:id('purchase'),companyId:c.companyId,centreId:c.centreId,scope:'CENTRE',code,date:day(),status:'Pendent autorització Direcció',source:'PREVISIO_PRODUCTES',lines,notes:'Direcció ha de decidir compra a proveïdor o traspàs entre centres.'+(manualOrderNotice()?' '+manualOrderNotice():''),createdAt:now,updatedAt:now});
    }
    const ids=new Set(gs.flatMap(x=>x.ids));
    (s.productForecasts||[]).forEach(x=>{if(ids.has(x.id)){x.status='CONSOLIDADA';if(code)x.purchaseCode=code;x.consolidatedAt=now}});
