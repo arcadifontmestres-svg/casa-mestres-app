@@ -1,7 +1,8 @@
 # Produccions i necessitats
 
 1. Selecciona l’empresa i un **centre de treball concret** al selector superior.
-2. A **Cuina → Produccions → Programar producció**, tria un plat o base, la quantitat, la data i el responsable.
+2. A **Cuina → Produccions → Programar producció**, o a **Necessitats → Crear necessitat des d’una recepta**, busca pel codi o nom i selecciona el plat o base del desplegable.
+3. Es proposa **×1 · Recepta completa**, amb la quantitat de la fitxa. Pots triar **×2**, **×3** o escriure una quantitat concreta. Els ingredients i l’envasat es carreguen automàticament; no s’han de tornar a escriure. La data es proposa per avui i el responsable pot quedar com Cuina.
 3. La recepta ha de tenir racions o rendiment informats. Els ingredients i les bases de cuina es calculen proporcionalment a la quantitat programada.
 4. En guardar es creen la producció, el lot, el registre de producció APPCC, la traçabilitat i les necessitats d’ingredients. Pots imprimir la fitxa i l’etiqueta.
 5. A **Llista de necessitats**, consulta la previsió, l’estoc, les quantitats ja demanades i la necessitat neta.
@@ -11,8 +12,8 @@ La vista de tot el grup serveix per consultar. Per programar produccions o conso
 
 ## Fitxes i etiquetes
 
-- La quantitat de producció mostra la unitat de la recepta (L, kg o racions). El rendiment de referència és la quantitat que s’obté amb la recepta completa. Si falta o contradiu el rang mínim/màxim, cal indicar-lo expressament abans de guardar.
-- La quantitat per envàs es proposa a partir del format de la base quan és inequívoc, i es pot revisar per a cada producció. Per exemple, 20 L en bosses de 0,5 L donen 40 etiquetes. Si sobra una fracció, l’última etiqueta indica el contingut real d’aquell envàs.
+- La quantitat de producció mostra la unitat de la recepta (L, kg o racions). El rendiment de referència és la quantitat que s’obté amb la recepta completa. Si falta o contradiu el rang mínim/màxim, cal completar la fitxa original una sola vegada amb el botó **Completar / editar la fitxa original**. No es demana introduir-lo en cada producció.
+- La quantitat per envàs es llegeix del format de la base quan és inequívoc. Per exemple, 20 L en bosses de 0,5 L donen 40 etiquetes. Si sobra una fracció, l’última etiqueta indica el contingut real d’aquell envàs. Per canviar l’envasat, edita la fitxa original.
 - **Fitxa** i **Etiquetes** obren una vista prèvia amb el botó **Imprimir**. Les etiquetes es disposen en dues columnes per imprimir en fulls; no pressuposen una mida de rotlle d’impressora tèrmica.
 - Una producció antiga sense ingredients mostra un avís. Amb **Revisar producció**, es recalcula amb la recepta actual i es conserven el lot i una còpia de la versió anterior. Les necessitats pendents i els registres vinculats s’actualitzen sense duplicar-los. Si les necessitats ja s’han consolidat, el recàlcul queda bloquejat.
 - La fitxa mostra els ingredients sense quantitat com a pendents i els SCP com a segons necessitat; aquests no generen una quantitat de compra inventada. Les produccions noves han de tenir algun ingredient calculable.

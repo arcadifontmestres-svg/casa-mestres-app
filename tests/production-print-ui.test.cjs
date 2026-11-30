@@ -50,13 +50,13 @@ state.productionRecords=[{id:'legacy',companyId,centreId:'centre_a',scope:'CENTR
   await page.getByText('Fitxa incompleta',{exact:true}).waitFor();
   assert.equal(page.context().pages().length,1);
   await page.locator('#modalBody').getByRole('button',{name:'Revisar producció',exact:true}).click();
-  await page.locator('#prod_pack').waitFor();
+  await page.locator('#prod_pack').waitFor({state:'attached'});
   assert.equal(await page.locator('#prod_qty').inputValue(),'20');
   assert.equal(await page.locator('#prod_yield').inputValue(),'');
   assert.match(await page.locator('#prod_info').innerText(),/no concorda/);
   assert.equal(await page.locator('#prod_pack').inputValue(),'0.5');
   assert.match(await page.locator('#prod_pack_info').innerText(),/40 etiquetes/);
-  await page.locator('#prod_yield').fill('20');
+  state.bases[0].yield=20;await page.evaluate(()=>ProductionNeeds.reviewProduction('legacy'));
   await page.getByRole('button',{name:'Guardar i recalcular',exact:true}).click();
   await page.locator('#modalBg.open').waitFor({state:'hidden'});
   assert.equal(state.productionRecords.length,1);
@@ -86,7 +86,7 @@ state.productionRecords=[{id:'legacy',companyId,centreId:'centre_a',scope:'CENTR
   assert.equal(state.productionRecords[0].ingredients[0].qty,20);
   state.productForecasts.find(x=>x.originId==='legacy').status='CONSOLIDADA';
   await page.getByRole('button',{name:'Revisar producció',exact:true}).click();
-  await page.locator('#prod_yield').fill('20');
+  await page.locator('#prod_recipe').waitFor();
   await page.getByRole('button',{name:'Guardar i recalcular',exact:true}).click();
   await page.locator('#prod_error:not([hidden])').waitFor();
   assert.match(await page.locator('#prod_error').innerText(),/consolidades/);
