@@ -27,10 +27,16 @@ for(const file of ['public/js/production-format.js','public/js/production-needs-
  assert.equal(state.productionRecords[0].ingredients[0].qty,1);
  assert.equal(state.productForecasts.length,2);
  assert.equal(sandbox.ArcadiERP.state.productionRecords.length,1);
+ // Manual/assisted purchase orders store lines as text, while production proposals use arrays.
+ const legacy={id:'legacy',companyId,centreId,scope:'CENTRE',status:'Preparada',lines:'Peix: 2 kg'};
+ state.purchaseOrders=[legacy];await sandbox.ArcadiCore.refresh();
  sandbox.ProductionNeeds.renderForecast();assert.match(node('view').innerHTML,/0\.800/);
+ assert.match(node('view').innerHTML,/comandes en text/);
  await sandbox.ProductionNeeds.closeForecast();
- assert.equal(state.purchaseOrders[0].lines[0].qty,0.8);
- assert.equal(state.purchaseOrders[0].status,'Pendent autorització Direcció');
+ assert.equal(state.purchaseOrders[1].lines[0].qty,0.8);
+ assert.equal(state.purchaseOrders[1].status,'Pendent autorització Direcció');
+ assert.deepEqual(state.purchaseOrders[0],legacy);
+ assert.match(state.purchaseOrders[1].notes,/comandes en text/);
  assert.equal(state.productForecasts.find(x=>x.id==='other').status,'PREVISIO');
  assert.equal(state.products[0].stock,0.2);
  console.log('Production runtime: connected core, scoped persistence, ingredient scaling and proposal OK');

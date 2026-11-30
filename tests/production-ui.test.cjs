@@ -22,6 +22,8 @@ const outside={id:'foreign',companyId:'other_company',centreId:'elsewhere',scope
 const otherCentre={...outside,id:'other_centre',companyId,centreId:'centre_b',productName:'Altre centre'};
 state.productForecasts=[outside,otherCentre];state.productionRecords=[];
 state.purchaseOrders=[{id:'existing',companyId,centreId:'centre_a',scope:'CENTRE',status:'Enviada',lines:[{productId:'fish',qty:100,unit:'g'}]}];
+const manualOrder={id:'manual',companyId,centreId:'centre_a',scope:'CENTRE',status:'Preparada',lines:'Peix: 2 kg\nCeba: 1 kg'};
+state.purchaseOrders.push(manualOrder);
 let saves = 0, failNext=false, persistThenFail=false;
 const server=http.createServer(async(req,res)=>{
  if(req.url.startsWith('/api/state')){
@@ -74,17 +76,20 @@ const server=http.createServer(async(req,res)=>{
   await page.getByRole('button',{name:/^2 Llista de necessitats/}).click();
   await page.locator('tbody tr').filter({hasText:'Peix'}).waitFor();
   assert.doesNotMatch(await page.locator('#view').innerText(),/No visible|Altre centre/);
+  assert.match(await page.locator('#view').innerText(),/1 comandes en text pendents de revisar/);
   assert.match(await page.locator('tbody tr').filter({hasText:'Peix'}).innerText(),/0\.650/);
   assert.match(await page.locator('tbody tr').filter({hasText:'Ceba'}).innerText(),/0\.300/);
   failNext=true;await page.getByRole('button',{name:'Tancar previsió / Generar proposta de compra',exact:true}).click();
   await page.waitForFunction(()=>document.getElementById('saveStatus').textContent==='NO GUARDAT');
-  assert.equal(state.purchaseOrders.length,1);
+  assert.equal(state.purchaseOrders.length,2);
   await page.getByRole('button',{name:'Tancar previsió / Generar proposta de compra',exact:true}).click();
   await page.getByText('No hi ha necessitats pendents.',{exact:true}).waitFor();
-  assert.equal(state.purchaseOrders.length,2);
-  assert.equal(state.purchaseOrders[1].status,'Pendent autorització Direcció');
-  assert.equal(state.purchaseOrders[1].lines.find(x=>x.productId==='fish').qty,0.65);
+  assert.equal(state.purchaseOrders.length,3);
+  assert.equal(state.purchaseOrders[2].status,'Pendent autorització Direcció');
+  assert.equal(state.purchaseOrders[2].lines.find(x=>x.productId==='fish').qty,0.65);
   assert.equal(state.products[0].stock,0.25);
+  assert.deepEqual(state.purchaseOrders[1],manualOrder);
+  assert.match(state.purchaseOrders[2].notes,/comandes en text/);
   assert.deepEqual(state.productForecasts.find(x=>x.id==='foreign'),outside);
   assert.deepEqual(state.productForecasts.find(x=>x.id==='other_centre'),otherCentre);
   // A covered requirement must not create an empty purchase proposal.
@@ -92,8 +97,13 @@ const server=http.createServer(async(req,res)=>{
   await page.evaluate(()=>KitchenFinal.needs());
   await page.getByRole('button',{name:'Tancar previsió / Generar proposta de compra',exact:true}).click();
   await page.getByText('No hi ha necessitats pendents.',{exact:true}).waitFor();
-  assert.equal(state.purchaseOrders.length,2);
+  assert.equal(state.purchaseOrders.length,3);
   assert.equal(state.productForecasts.find(x=>x.id==='covered').status,'CONSOLIDADA');
+  // Unexpected render failures must show a visible error instead of leaving the card unresponsive.
+  await page.evaluate(async()=>{const original=ArcadiCore.getData;ArcadiCore.getData=()=>{throw new Error('Prova error de lectura')};try{await KitchenFinal.needs()}finally{ArcadiCore.getData=original}});
+  await page.getByText('Prova error de lectura',{exact:true}).waitFor();
+  await page.evaluate(()=>KitchenFinal.needs());
+  await page.getByText('No hi ha necessitats pendents.',{exact:true}).waitFor();
   await page.evaluate(()=>ArcadiERP.setContext('company_casa_mestres',''));
   await page.evaluate(()=>KitchenFinal.productions());
   await page.getByRole('button',{name:'Programar producció',exact:true}).click();
