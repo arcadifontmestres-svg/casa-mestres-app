@@ -66,6 +66,7 @@ const server=http.createServer(async(req,res)=>{
   await page.evaluate(()=>window.saveForm());assert.equal(saves,before);assert.equal(await page.locator('#modalBg').getAttribute('class'),'modalBg open');
   await page.locator('#f_sale').fill('14.5');await page.locator('#f_onmenu').selectOption('true');
   await Promise.all([page.waitForEvent('load'),page.evaluate(()=>window.saveForm())]);
+  await page.getByRole('button',{name:/Receptari \/ Fitxes/}).waitFor();
   assert.equal(state.dishes[0].onMenu,true);assert.equal(state.dishes[0].sale,14.5);assert.deepEqual(state.dishes[0].zones,['sala']);
   await page.evaluate(()=>window.KitchenFinal.recipes());await page.locator('tbody tr').filter({hasText:'Sopa de peix'}).getByRole('button',{name:'Obrir',exact:true}).click();
   await page.locator('[data-kf-family]').waitFor({state:'attached'});
