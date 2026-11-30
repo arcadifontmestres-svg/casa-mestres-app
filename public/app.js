@@ -19,7 +19,7 @@ function money(n){return (Number(n)||0).toFixed(2).replace('.',',')+' €'}
 function n(v){const x=Number(v);return Number.isFinite(x)?x:0}
 function norm(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()}
 function contextHeaders(){const c=workContext();return {'X-Arcadi-Company-Id':c.companyId||'','X-Arcadi-Centre-Id':c.centreId||''}}
-const SCOPED_COLLECTIONS=['suppliers','products','bases','dishes','saleItems','documents','employees','shiftTemplates','schedules','punches','reservations','maintenanceRecords','communications','crmContacts','marketingCampaigns','groupEvents','experiences','loyaltyAccounts','purchaseOrders','goodsReceipts','traceabilityRecords','productionRecords','financialEntries'];
+const SCOPED_COLLECTIONS=['suppliers','products','bases','dishes','saleItems','documents','employees','shiftTemplates','schedules','punches','reservations','maintenanceRecords','communications','crmContacts','marketingCampaigns','groupEvents','experiences','loyaltyAccounts','purchaseOrders','goodsReceipts','traceabilityRecords','productionRecords','productForecasts','financialEntries'];
 function workContext(){try{return JSON.parse(localStorage.getItem('arcadi_work_context_v1')||'{}')}catch{return {}}}
 function contextValues(){const c=workContext();return {companyId:c.companyId||'company_casa_mestres',centreId:c.centreId||''}}
 function belongsToContext(item,ctx){const company=item.companyId||'company_casa_mestres',centre=item.centreId||(company==='company_casa_mestres'?'restaurant_casa_mestres':'');if(company!==ctx.companyId)return false;if(!ctx.centreId)return true;if(item.scope==='COMPANY'||item.scope==='CORPORATE')return true;return centre===ctx.centreId}
@@ -30,6 +30,33 @@ async function api(path,opt={}){const r=await fetch(path,{headers:{'Content-Type
 async function load(){fullData=await api('/api/state');data=scopeData(fullData);ensureTPVData();render()}
 function ensureTPVData(){data.saleItems=data.saleItems||[];data.dishes=data.dishes||[];data.dishes.forEach(d=>{if(d.onMenu==null)d.onMenu=false;if(!Array.isArray(d.zones))d.zones=[]});data.tpvConfig=data.tpvConfig||{zones:[],orders:[]};data.tpvConfig.orders=data.tpvConfig.orders||[]}
 async function save(){const s=$('saveStatus');s.textContent='GUARDANT...';s.className='badge warn';try{const result=await api('/api/state',{method:'POST',body:JSON.stringify(mergeScopedData())});fullData=result.state||await api('/api/state');data=scopeData(fullData);s.textContent='GUARDAT A RENDER';s.className='badge ok';renderBrand();return data}catch(error){s.textContent='NO GUARDAT';s.className='badge bad';alert('No s’ha pogut guardar a Render: '+error.message);throw error}}
+// Shared bridge for kitchen planning: always read the selected centre's saved state.
+let kitchenSaving=false;
+function syncKitchenState(){if(window.ArcadiERP)window.ArcadiERP.state=fullData}
+async function refreshKitchenState(){
+ const context=JSON.stringify(contextValues());
+ const latest=await api('/api/state');
+ if(context!==JSON.stringify(contextValues()))throw new Error('El centre ha canviat. Torna a obrir Produccions o Necessitats.');
+ fullData=latest;data=scopeData(fullData);ensureTPVData();syncKitchenState();return data;
+}
+window.ArcadiCore={getData:()=>data,esc,n,uid,contextValues,openModal,closeModal:()=>window.closeModal(),refresh:refreshKitchenState,
+ async transaction(change){
+  if(kitchenSaving)throw new Error('Ja s’està guardant. Espera un moment.');
+  if(!contextValues().centreId)throw new Error('Selecciona un centre de treball al selector superior.');
+  kitchenSaving=true;let before;
+  try{
+   await refreshKitchenState();before=JSON.parse(JSON.stringify(fullData));
+   change();
+   const status=$('saveStatus');status.textContent='GUARDANT...';status.className='badge warn';
+   const result=await api('/api/state',{method:'POST',body:JSON.stringify(mergeScopedData())});
+   fullData=result.state||await api('/api/state');data=scopeData(fullData);syncKitchenState();
+   status.textContent='GUARDAT A RENDER';status.className='badge ok';return data;
+  }catch(error){
+   if(before){fullData=before;data=scopeData(fullData);syncKitchenState()}
+   $('saveStatus').textContent='NO GUARDAT';$('saveStatus').className='badge bad';throw error;
+  }finally{kitchenSaving=false}
+ }
+};
 function renderBrand(){$('brandName').textContent='ARCADI GESTIO';$('brandLogo').textContent='AG'}
 function featureAllowed(featureKey, action='Consultar'){
   if (!featureKey || featureKey === 'home' || featureKey === 'company' || featureKey === 'permissions') return true;
