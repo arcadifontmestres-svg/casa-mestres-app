@@ -78,7 +78,21 @@ state.productionRecords=[{id:'legacy',companyId,centreId:'centre_a',scope:'CENTR
   assert.match(await labels.locator('.label').first().innerText(),/LOT-CONSERVAT/);
   assert.match(await labels.locator('.label').first().innerText(),/Congelat/);
   await labels.emulateMedia({media:'print'});assert.equal(await labels.locator('.toolbar').isVisible(),false);
-  const pdf=await labels.pdf({format:'A4'});assert.ok(pdf.length>1000);
+  assert.equal(await labels.locator('.label-sheet').count(),4);
+  const geometry=await labels.locator('.label').first().evaluate(el=>{const r=el.getBoundingClientRect();return {width:r.width,height:r.height,overflow:el.scrollHeight>el.clientHeight}});
+  assert.ok(Math.abs(geometry.width-88*96/25.4)<0.1);
+  assert.ok(Math.abs(geometry.height-50*96/25.4)<0.1);
+  assert.equal(geometry.overflow,false);
+  const pdf=await labels.pdf({preferCSSPageSize:true});assert.ok(pdf.length>1000);
+  assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,4,'40 labels occupy exactly four A4 pages');
+  // A partial sheet keeps its physical grid and must not create a trailing blank page.
+  const F=require('../public/js/production-format.js');
+  for(const count of [1,10,11,80]){
+   await labels.setContent(F.documentHTML({...r,quantity:count*0.5},true));
+   const print=await labels.pdf({preferCSSPageSize:true});
+   assert.equal((print.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,Math.ceil(count/10));
+  }
+  await labels.setContent(F.documentHTML(r,true));
   if(process.env.PRODUCTION_SCREENSHOT)await labels.screenshot({path:process.env.PRODUCTION_SCREENSHOT});
   // Changing the master recipe does not rewrite a saved production on reprint.
   state.bases[0].ingredients[0].qty=99;await page.reload();
