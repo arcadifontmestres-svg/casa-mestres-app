@@ -15,13 +15,13 @@ const sandbox={console,Date,Math,JSON,Number,String,Set,Map,Array,Object,localSt
  return {ok:true,text:async()=>JSON.stringify(options.method==='POST'?{state}:state)};
 }};
 sandbox.window=sandbox;vm.createContext(sandbox);
-for(const file of ['public/js/production-needs-module.js','public/app.js'])vm.runInContext(fs.readFileSync(file,'utf8'),sandbox,{filename:file});
+for(const file of ['public/js/production-format.js','public/js/production-needs-module.js','public/app.js'])vm.runInContext(fs.readFileSync(file,'utf8'),sandbox,{filename:file});
 (async()=>{
  await sandbox.ArcadiCore.refresh();
  assert.equal(sandbox.ArcadiCore.getData().productForecasts.length,0);
  sandbox.ProductionNeeds.renderProductions();assert.match(node('view').innerHTML,/Programar producció/);
  sandbox.ProductionNeeds.openProduction('dish','d');
- node('prod_recipe').value='dish:d';node('prod_qty').value='8';node('prod_date').value='2026-11-30';
+ node('prod_recipe').value='dish:d';node('prod_qty').value='8';node('prod_yield').value='4';node('prod_date').value='2026-11-30';
  await node('productionForm').onsubmit({preventDefault(){}});
  assert.equal(state.productionRecords.length,1);
  assert.equal(state.productionRecords[0].ingredients[0].qty,1);

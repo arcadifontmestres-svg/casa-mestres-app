@@ -1,0 +1,97 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const http = require('node:http');
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const root = path.resolve(__dirname, '..');
+const companyId = 'company_casa_mestres';
+const record = (id,name,extra={}) => ({ id,name,companyId,scope:'COMPANY',active:true,...extra });
+let state = {
+  company:{ name:'Empresa de prova',gps:{} }, organizations:[{id:companyId,name:'Casa de prova'}], restaurants:[],
+  config:{families:[{name:'Begudes'},{name:'Peixos'}],units:['unitat','kg']},
+  products:[record('p1','Aigua',{code:'B001',family:'Begudes',price:0.4,sale:2,onMenu:true,stock:2}),record('p2','Lluç',{code:'P001',family:'Peixos',price:10,stock:5}),record('p3','Tònica',{code:'B002',family:'Begudes',price:1,sale:3,onMenu:true})],
+  dishes:[record('d1','Sopa de peix',{code:'PL001',cat:'Entrants',sale:12,onMenu:false,servings:4,ingredients:[],baseUses:[],zones:['sala']})],
+  bases:[],saleItems:[record('s1','Cafè',{family:'Cafès',price:1.8,onMenu:true,zones:['sala']})],
+  suppliers:[],documents:[],employees:[],schedules:[],punches:[],reservations:[],permissions:[],tpvConfig:{zones:[],orders:[]}
+};
+state.restaurants=[{id:'centre_a',name:'Centre A',organizationId:companyId},{id:'centre_b',name:'Centre B',organizationId:companyId}];
+state.products=[record('fish','Peix',{unit:'kg',stock:0.25,price:10}),record('onion','Ceba',{unit:'kg',stock:0.1,price:2})];
+state.bases=[record('broth','Brou',{yield:2,yieldUnit:'L',ingredients:[{productId:'onion',qty:400,unit:'g'}]})];
+state.dishes=[record('soup','Sopa',{servings:4,ingredients:[{productId:'fish',qty:500,unit:'g'}],baseUses:[{baseId:'broth',qty:1000,unit:'ml'}]})];
+const outside={id:'foreign',companyId:'other_company',centreId:'elsewhere',scope:'CENTRE',status:'PREVISIO',productId:'fish',productName:'No visible',qty:100,unit:'kg'};
+const otherCentre={...outside,id:'other_centre',companyId,centreId:'centre_b',productName:'Altre centre'};
+state.productForecasts=[outside,otherCentre];state.productionRecords=[];
+state.purchaseOrders=[{id:'existing',companyId,centreId:'centre_a',scope:'CENTRE',status:'Enviada',lines:[{productId:'fish',qty:100,unit:'g'}]}];
+let saves = 0, failNext=false, persistThenFail=false;
+const server=http.createServer(async(req,res)=>{
+ if(req.url.startsWith('/api/state')){
+  if(req.method==='POST'){let body='';for await(const chunk of req)body+=chunk;if(failNext){failNext=false;res.writeHead(500);res.end(JSON.stringify({error:'Prova de fallada'}));return;}state=JSON.parse(body);saves++;if(persistThenFail){persistThenFail=false;res.writeHead(500);res.end(JSON.stringify({error:'Resposta perduda després de guardar'}));return;}res.setHeader('Content-Type','application/json');res.end(JSON.stringify({state}));return;}
+  res.setHeader('Content-Type','application/json');res.end(JSON.stringify(state));return;
+ }
+ if(req.url.startsWith('/api/')){res.setHeader('Content-Type','application/json');res.end('{}');return;}
+ const pathname=new URL(req.url,'http://localhost').pathname;
+ const file=path.join(root,'public',pathname==='/'?'index.html':pathname);
+ if(!file.startsWith(path.join(root,'public'))||!fs.existsSync(file)){res.writeHead(404);res.end();return;}
+ res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(fs.readFileSync(file));
+});
+
+state.bases[0]={...state.bases[0],name:'Fons de rostit',yield:1,yieldMin:20,yieldMax:25,yieldUnit:'L',packText:'0.5',conservation:'Congelat',life:'3 mesos',process:'Coure i colar.',ingredients:[{productId:'fish',qty:20,unit:'kg'}]};
+state.productionRecords=[{id:'legacy',companyId,centreId:'centre_a',scope:'CENTRE',status:'Programada',item:'Fons de rostit',itemId:'broth',recipeType:'base',quantity:20,unit:'unitat',date:'2026-11-30',lot:'LOT-CONSERVAT',ingredients:[]}];
+(async()=>{
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
+ try{
+  const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  await page.addInitScript(({companyId})=>localStorage.setItem('arcadi_work_context_v1',JSON.stringify({companyId,centreId:'centre_a'})),{companyId});
+  await page.goto('http://127.0.0.1:'+server.address().port+'/#kitchen');
+  await page.getByRole('button',{name:/^1 Produccions/}).click();
+  await page.getByRole('button',{name:'Fitxa',exact:true}).click();
+  await page.getByText('Fitxa incompleta',{exact:true}).waitFor();
+  assert.equal(page.context().pages().length,1);
+  await page.locator('#modalBody').getByRole('button',{name:'Revisar producció',exact:true}).click();
+  await page.locator('#prod_pack').waitFor();
+  assert.equal(await page.locator('#prod_qty').inputValue(),'20');
+  assert.equal(await page.locator('#prod_yield').inputValue(),'');
+  assert.match(await page.locator('#prod_info').innerText(),/no concorda/);
+  assert.equal(await page.locator('#prod_pack').inputValue(),'0.5');
+  assert.match(await page.locator('#prod_pack_info').innerText(),/40 etiquetes/);
+  await page.locator('#prod_yield').fill('20');
+  await page.getByRole('button',{name:'Guardar i recalcular',exact:true}).click();
+  await page.locator('#modalBg.open').waitFor({state:'hidden'});
+  assert.equal(state.productionRecords.length,1);
+  let r=state.productionRecords[0];assert.equal(r.lot,'LOT-CONSERVAT');assert.equal(r.unit,'L');
+  assert.equal(r.ingredients[0].qty,20);assert.equal(r.revisions.length,1);
+  assert.equal(state.productForecasts.filter(x=>x.originId==='legacy').length,1);
+  await page.locator('tbody tr').filter({hasText:'Fons de rostit'}).waitFor();
+  const popup=page.waitForEvent('popup');await page.getByRole('button',{name:'Fitxa',exact:true}).click();
+  const sheet=await popup;await sheet.waitForLoadState();
+  assert.match(await sheet.locator('main').innerText(),/20 kg/);
+  assert.match(await sheet.locator('main').innerText(),/Quantitat a produir: 20 L/);
+  assert.match(await sheet.locator('main').innerText(),/Coure i colar/);
+  const printCalls=await sheet.evaluate(()=>{let calls=0;window.print=()=>calls++;document.querySelector('button').click();return calls});assert.equal(printCalls,1);
+  const labelPopup=page.waitForEvent('popup');await page.getByRole('button',{name:'Etiquetes',exact:true}).click();
+  const labels=await labelPopup;await labels.waitForLoadState();
+  assert.equal(await labels.locator('.label').count(),40);
+  assert.match(await labels.locator('.label').last().innerText(),/Envàs 40 \/ 40/);
+  assert.match(await labels.locator('.label').first().innerText(),/Contingut: 0,5 L/);
+  assert.match(await labels.locator('.label').first().innerText(),/LOT-CONSERVAT/);
+  assert.match(await labels.locator('.label').first().innerText(),/Congelat/);
+  await labels.emulateMedia({media:'print'});assert.equal(await labels.locator('.toolbar').isVisible(),false);
+  const pdf=await labels.pdf({format:'A4'});assert.ok(pdf.length>1000);
+  if(process.env.PRODUCTION_SCREENSHOT)await labels.screenshot({path:process.env.PRODUCTION_SCREENSHOT});
+  // Changing the master recipe does not rewrite a saved production on reprint.
+  state.bases[0].ingredients[0].qty=99;await page.reload();
+  await page.getByRole('button',{name:/^1 Produccions/}).click();
+  assert.equal(state.productionRecords[0].ingredients[0].qty,20);
+  state.productForecasts.find(x=>x.originId==='legacy').status='CONSOLIDADA';
+  await page.getByRole('button',{name:'Revisar producció',exact:true}).click();
+  await page.locator('#prod_yield').fill('20');
+  await page.getByRole('button',{name:'Guardar i recalcular',exact:true}).click();
+  await page.locator('#prod_error:not([hidden])').waitFor();
+  assert.match(await page.locator('#prod_error').innerText(),/consolidades/);
+  assert.equal(state.productionRecords[0].ingredients[0].qty,20);
+  assert.equal(errors.length,0,errors.join('\n'));
+  console.log('Browser: repair empty production, preserve lot, units, reference yield, ingredient sheet, 40 labels, print/PDF and consolidated-needs protection OK');
+ }finally{await browser.close();server.close()}
+})().catch(error=>{console.error(error);server.close();process.exitCode=1});
