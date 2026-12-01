@@ -18,11 +18,11 @@ assert.equal(F.reference({yield:null,yieldMin:20,yieldMax:25},'base'),null);
 const record={item:'Fons <prova>',quantity:20,unit:'L',recipeYield:20,packQty:0.5,packText:'0.5',date:'2026-11-30',lot:'TEST-001',responsible:'Cuina',conservation:'Congelat',life:'3 mesos',ingredients:[{productName:'Ossos',qty:20,unit:'kg'}]};
 const labels=F.documentHTML(record,true);
 assert.equal((labels.match(/class="label"/g)||[]).length,40);
-assert.equal((labels.match(/class="label-sheet"/g)||[]).length,4);
-for(const count of [1,10,11,80]){
+assert.equal((labels.match(/class="label-sheet"/g)||[]).length,2);
+for(const count of [1,24,25,48,80]){
  const html=F.documentHTML({...record,quantity:count*0.5},true);
  assert.equal((html.match(/class="label"/g)||[]).length,count);
- assert.equal((html.match(/class="label-sheet"/g)||[]).length,Math.ceil(count/10));
+ assert.equal((html.match(/class="label-sheet"/g)||[]).length,Math.ceil(count/24));
 }
 assert.match(labels,/Envàs 40 \/ 40/);assert.match(labels,/0,5 L/);assert.match(labels,/Fons &lt;prova&gt;/);
 assert.match(labels,/Congelat/);assert.match(labels,/3 mesos/);
