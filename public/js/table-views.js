@@ -4,6 +4,13 @@
   const norm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const collator = new Intl.Collator('ca', { numeric: true, sensitivity: 'base' });
   const mounted = new WeakSet();
+  const views = new WeakMap();
+  // Read the displayed table, rather than rebuilding an unfiltered list from storage.
+  window.ArcadiTableSelection = {
+    snapshot(table = document.querySelector('#view .tableWrap table')) {
+      return views.get(table)?.snapshot() || null;
+    }
+  };
   function mount(table) {
     if (mounted.has(table) || !table.tHead || table.tHead.rows.length !== 1 || !table.tBodies.length) return;
     // Interactive matrices (permissions, schedules, order quantities) keep their own controls.
@@ -21,6 +28,19 @@
     if (!state.filters || typeof state.filters !== 'object') state.filters = {};
     const body = table.tBodies[0];
     const rows = [...body.rows].filter(row => row.cells.length === heads.length).map((row, index) => ({ row, index, values: [...row.cells].map(c => c.textContent.trim()) }));
+    const selected = new Set();
+    for (const item of rows) {
+      const action = [...item.row.querySelectorAll('[onclick]')].map(el => el.getAttribute('onclick')).find(value => /^openForm\('(products|bases|dishes|saleItems|documents)'\s*,/.test(value));
+      const match = action?.match(/^openForm\('(products|bases|dishes|saleItems|documents)'\s*,\s*'([^']+)'\)/);
+      if (!match) continue;
+      item.record = {type:match[1],id:match[2]};
+      const box = document.createElement('input');
+      box.type = 'checkbox';box.dataset.recordSelect = '';
+      box.setAttribute('aria-label', 'Seleccionar ' + item.values.filter(Boolean).slice(0,3).join(' · '));
+      box.style.marginRight = '10px';
+      box.onchange = () => { box.checked ? selected.add(item) : selected.delete(item); updateSelection(); };
+      item.row.cells[0].prepend(box);item.box = box;
+    }
     const panel = document.createElement('div');
     panel.className = 'tableTools';
     const options = index => [...new Set(rows.map(r => r.values[index]).filter(Boolean))].sort(collator.compare);
@@ -28,6 +48,29 @@
     const primary = cols.find(c => /família|categoria|grup/i.test(c.name));
     panel.innerHTML = `<div class="tableToolsMain"><label>Cercar<input type="search" data-query placeholder="Nom, codi o producte…"></label>${primary ? `<label>${esc(primary.name)}${select(primary.index)}</label>` : ''}<label>Ordenar per<select data-sort><option value="">Ordre original</option>${cols.map(c => `<option value="${c.index}">${esc(c.name)}</option>`).join('')}</select></label><button type="button" class="btn secondary" data-direction>Ascendent</button><button type="button" class="btn secondary" data-reset>Netejar filtres</button><span data-count role="status"></span></div><details><summary>Columnes i filtres</summary><div class="tableToolsColumns">${cols.map(c => `<div><label><input type="checkbox" data-column="${c.index}"> ${esc(c.name)}</label>${c === primary ? '' : select(c.index)}</div>`).join('')}</div></details>`;
     table.parentElement.insertBefore(panel, table);
+    let selectionBar;
+    if (rows.some(item => item.record)) {
+      selectionBar = document.createElement('div');selectionBar.className = 'toolbar';
+      selectionBar.innerHTML = '<label><input type="checkbox" data-select-visible> Seleccionar visibles</label> <button type="button" class="btn secondary" data-clear-selection>Desmarcar tots</button> <span data-selection-count role="status"></span>';
+      panel.append(selectionBar);
+      selectionBar.querySelector('[data-select-visible]').onchange = event => {
+        rows.filter(item => item.box && !item.row.hidden).forEach(item => {item.box.checked = event.target.checked;event.target.checked ? selected.add(item) : selected.delete(item);});updateSelection();
+      };
+      selectionBar.querySelector('[data-clear-selection]').onclick = () => {selected.clear();rows.forEach(item => {if(item.box)item.box.checked=false;});updateSelection();};
+    }
+    function updateSelection() {
+      if (!selectionBar) return;
+      const visible = rows.filter(item => item.box && !item.row.hidden), count = visible.filter(item => selected.has(item)).length;
+      const all = selectionBar.querySelector('[data-select-visible]');all.checked=visible.length>0&&count===visible.length;all.indeterminate=count>0&&count<visible.length;
+      const hidden = [...selected].filter(item => item.row.hidden).length;
+      selectionBar.querySelector('[data-selection-count]').textContent = selected.size ? `${selected.size} seleccionats${hidden ? ` (${hidden} fora del filtre)` : ''}` : 'Sense selecció: s’imprimeixen els visibles';
+    }
+    views.set(table, {snapshot() {
+      const picked = [...body.rows].map(row => rows.find(item => item.row === row)).filter(item => item && (selected.size ? selected.has(item) : !item.row.hidden));
+      const columns = cols.filter(c => !state.hidden.includes(c.index));
+      return {selected: selected.size, records:picked.filter(item=>item.record).map(item=>item.record),
+        html:'<table><thead><tr>'+columns.map(c=>'<th>'+esc(c.name)+'</th>').join('')+'</tr></thead><tbody>'+picked.map(item=>'<tr>'+columns.map(c=>'<td>'+esc(item.values[c.index])+'</td>').join('')+'</tr>').join('')+'</tbody></table>'};
+    }});
     const sync = () => {
       panel.querySelector('[data-query]').value = state.query;
       panel.querySelector('[data-sort]').value = state.sort;
@@ -61,6 +104,7 @@
       sorted.forEach(({row}, index) => { if (body.children[index] !== row) body.insertBefore(row, body.children[index] || null); });
       panel.querySelector('[data-count]').textContent = `${count} de ${rows.length}`;
       panel.querySelector('[data-direction]').textContent = state.descending ? 'Descendent ↓' : 'Ascendent ↑';
+      updateSelection();
       try { localStorage.setItem(key, JSON.stringify(state)); } catch {}
     }
     panel.querySelector('[data-query]').oninput = event => { state.query = event.target.value; apply(); };
