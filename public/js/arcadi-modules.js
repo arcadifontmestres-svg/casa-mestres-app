@@ -64,8 +64,8 @@
   register({
     key: 'receipts', phase: 52, section: 'purchases', label: 'Recepció de mercaderies', singular: 'recepció',
     description: 'GS-REC, lots, caducitats, temperatura i incidències.', collection: 'goodsReceipts',
-    fields: [text('code', 'Codi GS-REC', true), text('purchaseCode', 'GS-COMP relacionada'), text('traceabilityCode', 'GS-TRAC relacionada'), dateField('date', 'Data'), text('supplier', 'Proveïdor'), text('lot', 'Lot'), dateField('expiry', 'Caducitat'), number('temperature', 'Temperatura ºC'), select('packaging', 'Envàs', ['Pendent', 'Conforme', 'No conforme']), select('status', 'Resultat', ['Pendent de recepció', 'Acceptada', 'Amb incidència', 'Rebutjada']), area('lines', 'Productes rebuts'), area('correctiveAction', 'Incidència / acció correctora')],
-    columns: [['code', 'Codi'], ['date', 'Data'], ['supplier', 'Proveïdor'], ['lot', 'Lot'], ['status', 'Resultat']]
+    fields: [text('code', 'Codi GS-REC', true), text('purchaseCode', 'GS-COMP relacionada'), text('traceabilityCode', 'GS-TRAC relacionada'), dateField('date', 'Data'), text('supplier', 'Proveïdor'), text('lot', 'Lot'), dateField('expiry', 'Caducitat'), number('temperature', 'Temperatura ºC'), select('packaging', 'Envàs', ['Pendent', 'Conforme', 'No conforme']), select('status', 'Resultat', ['Pendent de recepció', 'Acceptada', 'Amb incidència', 'Rebutjada']), area('expectedLines', 'Productes previstos (pendent de comprovar)'), area('lines', 'Productes realment rebuts'), area('correctiveAction', 'Incidència / acció correctora')],
+    columns: [['code', 'Codi'], ['date', 'Data'], ['supplier', 'Proveïdor'], ['expectedLines', 'Productes previstos'], ['lines', 'Productes rebuts'], ['lot', 'Lot'], ['status', 'Resultat']]
   });
   register({
     key: 'traceability', phase: 52, section: 'purchases', label: 'Traçabilitat', singular: 'registre de traçabilitat',
@@ -321,8 +321,8 @@
     const records = A.scopedCollection ? A.scopedCollection(definition.collection) : A.collection(definition.collection);
     const columns = definition.columns || definition.fields.slice(0, 4).map(field => [field.key, field.label]);
     const header = columns.map(([, label]) => `<th>${e(label)}</th>`).join('');
-    const rows = records.map(record => `<tr>${columns.map(([key]) => `<td>${key.toLowerCase().includes('date') ? e(record[key] || '—') : e(record[key] ?? '—')}</td>`).join('')}<td class="arcadiRowActions"><button class="btn small secondary" data-edit-record="${e(record.id)}">${definition.key==='purchases'&&window.PurchaseReview?.isProposal(record)?'Revisar / Autoritzar':'Editar'}</button>${definition.key==='purchases'&&window.PurchaseReview?.isProposal(record)?'':`<button class="btn small bad" data-remove-record="${e(record.id)}">Eliminar</button>`}</td></tr>`).join('');
-    return `<div class="arcadiStats">${stat(records.length, definition.label)}</div><div class="panel"><div class="toolbar"><button class="btn" data-new-record>Nou registre</button><button class="btn secondary" data-print>Imprimir</button></div><div class="tableWrap"><table><thead><tr>${header}<th></th></tr></thead><tbody>${rows || `<tr><td colspan="${columns.length + 1}">Encara no hi ha registres. Pots crear el primer sense perdre cap dada existent.</td></tr>`}</tbody></table></div></div>`;
+    const rows = records.map(record => `<tr>${columns.map(([key]) => `<td>${key.toLowerCase().includes('date') ? e(record[key] || '—') : e(record[key] ?? '—')}</td>`).join('')}<td class="arcadiRowActions">${definition.key==='traceability'&&record.productionId?`<button class="btn small" data-production-register="${e(record.productionId)}">Registre de producció / Imprimir</button>`:''}<button class="btn small secondary" data-edit-record="${e(record.id)}">${definition.key==='purchases'&&window.PurchaseReview?.isProposal(record)?'Revisar / Autoritzar':'Editar'}</button>${definition.key==='purchases'&&window.PurchaseReview?.isProposal(record)?'':`<button class="btn small bad" data-remove-record="${e(record.id)}">Eliminar</button>`}</td></tr>`).join('');
+    return `<div class="arcadiStats">${stat(records.length, definition.label)}</div><div class="panel"><div class="toolbar"><button class="btn" data-new-record>Nou registre</button><button class="btn secondary" data-print>Imprimir llistat</button></div><div class="tableWrap"><table><thead><tr>${header}<th></th></tr></thead><tbody>${rows || `<tr><td colspan="${columns.length + 1}">Encara no hi ha registres. Pots crear el primer sense perdre cap dada existent.</td></tr>`}</tbody></table></div></div>`;
   }
 
   function hub() {
@@ -351,6 +351,7 @@
     A.loading(definition.label);
     try {
       await A.load();
+      if(key==='productionRecords'&&window.ProductionNeeds){await window.ArcadiCore.refresh();return window.ProductionNeeds.renderProductions();}
       const html = definition.renderer ? definition.renderer() : genericView(definition);
       A.page(definition.label, `FASE ${definition.phase} · ${definition.description}`, `<div class="arcadiModuleNav"><button class="btn secondary" data-open-section="${e(definition.section)}">← ${e(sections[definition.section].label)}</button><span class="badge">FASE ${definition.phase}</span></div>${html}`);
       bindCommon(definition);
@@ -403,6 +404,7 @@
       await A.save('ESBORRANY PREPARAT');open('publicationStudio');
     });
     document.querySelectorAll('[data-share-campaign]').forEach(function(button){button.onclick=async function(){const campaign=(A.state.marketingCampaigns||[]).find(function(item){return item.id===button.dataset.shareCampaign;});if(!campaign)return;if(navigator.share)await navigator.share({title:campaign.title,text:campaign.content||campaign.title});else{await navigator.clipboard.writeText(campaign.title+'\n\n'+(campaign.content||''));alert('Text copiat. Ja el pots enganxar al canal corresponent.');}};});
+    document.querySelectorAll('[data-production-register]').forEach(button=>{button.onclick=()=>window.ProductionNeeds.openRegister(button.dataset.productionRegister);});
     if (!definition?.collection) return;
     document.querySelector('[data-new-record]')?.addEventListener('click', () => A.openRecordForm(definition));
     document.querySelectorAll('[data-edit-record]').forEach(button => { button.onclick = () => A.openRecordForm(definition, button.dataset.editRecord); });
@@ -434,8 +436,15 @@
 
   window.ArcadiModules = { open, openSection, hub, definitions };
 
-  const hash = location.hash.slice(1);
-  if (hash === 'arcadi-hub') setTimeout(hub, 0);
-  else if (hash.startsWith('arcadi-section-')) setTimeout(() => openSection(hash.replace('arcadi-section-', '')), 0);
-  else if (hash.startsWith('arcadi-') && definitions[hash.replace('arcadi-', '')]) setTimeout(() => open(hash.replace('arcadi-', '')), 0);
+  function routeHash() {
+    const hash = location.hash.slice(1);
+    if (!hash.startsWith('arcadi-')) return;
+    const key = hash.slice(7);
+    if (A.active === key) return;
+    if (key === 'hub') hub();
+    else if (key.startsWith('section-') && sections[key.slice(8)]) openSection(key.slice(8));
+    else if (definitions[key]) open(key);
+  }
+  window.addEventListener('hashchange', routeHash);
+  setTimeout(routeHash, 0);
 })();

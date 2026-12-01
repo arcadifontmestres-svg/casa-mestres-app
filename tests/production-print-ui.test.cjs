@@ -24,6 +24,10 @@ state.productForecasts=[outside,otherCentre];state.productionRecords=[];
 state.purchaseOrders=[{id:'existing',companyId,centreId:'centre_a',scope:'CENTRE',status:'Enviada',lines:[{productId:'fish',qty:100,unit:'g'}]}];
 let saves = 0, failNext=false, persistThenFail=false;
 const server=http.createServer(async(req,res)=>{
+ if(req.url.startsWith('/api/control-state')){
+  assert.equal(req.headers['x-arcadi-company-id'],companyId);assert.equal(req.headers['x-arcadi-centre-id'],'centre_a');
+  res.setHeader('Content-Type','application/json');res.end(JSON.stringify({empresa:{nom:'Centre A'},records:{recepcio:[{id:'receipt_test',companyId,centreId:'centre_a',gs_comp:'PROVA',productes:'PREVIST · Peix 20 kg',estat:'Pendent de recepció'}]}}));return;
+ }
  if(req.url.startsWith('/api/state')){
   if(req.method==='POST'){let body='';for await(const chunk of req)body+=chunk;if(failNext){failNext=false;res.writeHead(500);res.end(JSON.stringify({error:'Prova de fallada'}));return;}state=JSON.parse(body);saves++;if(persistThenFail){persistThenFail=false;res.writeHead(500);res.end(JSON.stringify({error:'Resposta perduda després de guardar'}));return;}res.setHeader('Content-Type','application/json');res.end(JSON.stringify({state}));return;}
   res.setHeader('Content-Type','application/json');res.end(JSON.stringify(state));return;
@@ -105,6 +109,37 @@ state.productionRecords=[{id:'legacy',companyId,centreId:'centre_a',scope:'CENTR
   await page.locator('#prod_error:not([hidden])').waitFor();
   assert.match(await page.locator('#prod_error').innerText(),/consolidades/);
   assert.equal(state.productionRecords[0].ingredients[0].qty,20);
+  await page.getByRole('button',{name:'Tancar',exact:true}).click();
+  await page.getByRole('button',{name:'Registre',exact:true}).click();
+  await page.locator('#productionRegisterForm').waitFor();
+  await page.getByLabel('Quantitat real Peix',{exact:true}).fill('19');
+  await page.getByLabel('Lot Peix',{exact:true}).fill('MP-PROVA-001');
+  await page.getByLabel('Rendiment real (L)',{exact:true}).fill('18');
+  await page.getByLabel('Hora inici',{exact:true}).fill('09:00');
+  await page.getByRole('button',{name:'Guardar registre',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('#actual_start')?.value==='09:00'&&document.querySelector('#productionRegisterForm button[type=submit]')?.disabled===false);
+  assert.equal(state.productionRecords[0].execution.actualYield,'18');
+  assert.equal(state.productionRecords[0].ingredients[0].qty,20);
+  const registerPopup=page.waitForEvent('popup');await page.getByRole('button',{name:'Imprimir fitxa',exact:true}).click();
+  const register=await registerPopup;await register.waitForLoadState();
+  assert.match(await register.locator('main').innerText(),/MP-PROVA-001/);
+  assert.match(await register.locator('main').innerText(),/REGISTRE DE PRODUCCIÓ/);
+  const registerPdf=await register.pdf({preferCSSPageSize:true});
+  assert.equal((registerPdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,1,'small production register fits one A4');
+  if(process.env.REGISTER_SCREENSHOT)await register.screenshot({path:process.env.REGISTER_SCREENSHOT,fullPage:true});
+  await page.evaluate(()=>window.closeModal());
+  await page.goto('http://127.0.0.1:'+server.address().port+'/#arcadi-traceability');
+  await page.getByRole('button',{name:'Registre de producció / Imprimir',exact:true}).click();
+  await page.locator('#productionRegisterForm').waitFor();
+  assert.equal(await page.getByLabel('Lot Peix',{exact:true}).inputValue(),'MP-PROVA-001');
+  await page.evaluate(()=>window.closeModal());
+  await page.goto('http://127.0.0.1:'+server.address().port+'/#arcadi-productionRecords');
+  await page.getByRole('button',{name:'Registre',exact:true}).waitFor();
+  await page.goto('http://127.0.0.1:'+server.address().port+'/control_normatiu.html');
+  await page.locator('[data-sec="recepcio"]').click();
+  await page.getByText('PREVIST · Peix 20 kg',{exact:true}).waitFor();
+  await page.getByRole('link',{name:'Registres de producció / Etiquetes',exact:true}).click();
+  await page.getByRole('button',{name:'Registre',exact:true}).waitFor();
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('Browser: repair empty production, preserve lot, units, reference yield, ingredient sheet, 40 labels, print/PDF and consolidated-needs protection OK');
  }finally{await browser.close();server.close()}

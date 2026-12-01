@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict');
+const {prepareReception,receptionView}=require('../purchase-review');
+const order={id:'one',code:'ORDER1',companyId:'c',centreId:'a',lines:[{productId:'fish',productName:'Peix',qty:3,unit:'kg'}],supplier:'Peixateria'};
+const row={companyId:'c',centreId:'a',gs_comp:'ORDER1',estat:'Pendent de recepció',productes:''};
+const data={purchaseOrders:[order],controlNormatiu:{records:{recepcio:[row]}},products:[{id:'fish',stock:4}]};
+const before=JSON.stringify(data),view=receptionView(data);
+assert.match(view.records.recepcio[0].productes,/Peix · 3 kg/);assert.equal(JSON.stringify(data),before,'display repair is read only');
+assert.equal(receptionView({...data,purchaseOrders:[{...order,centreId:'b'}]}).records.recepcio[0].productes,'');
+assert.equal(receptionView({...data,purchaseOrders:[order,{...order,id:'two'}]}).records.recepcio[0].productes,'','ambiguous codes must not be joined');
+assert.equal(receptionView({...data,controlNormatiu:{records:{recepcio:[{...row,productes:'Rebut real: 2 kg'}]}}}).records.recepcio[0].productes,'Rebut real: 2 kg');
+assert.equal(receptionView({...data,controlNormatiu:{records:{recepcio:[{...row,estat:'Completat'}]}}}).records.recepcio[0].productes,'');
+prepareReception(data,order);prepareReception(data,order);
+assert.equal(data.goodsReceipts.length,1);assert.equal(data.traceabilityRecords.length,1);assert.equal(data.controlNormatiu.records.recepcio.length,1);
+assert.equal(data.goodsReceipts[0].status,'Pendent de recepció');assert.equal(data.products[0].stock,4);
+console.log('Reception: expected lines, scope, ambiguous links, observed values and idempotent preparation OK');

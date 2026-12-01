@@ -82,7 +82,9 @@
 <script>
 (function(){
   'use strict';
-  const STORAGE_KEY = 'CNR_APP_SEGURA_V6_CATALEGS';
+  const workContext=(()=>{try{return JSON.parse(localStorage.getItem('arcadi_work_context_v1')||'{}')}catch{return {}}})();
+  const contextHeaders={'X-Arcadi-Company-Id':workContext.companyId||'', 'X-Arcadi-Centre-Id':workContext.centreId||''};
+  const STORAGE_KEY = 'CNR_APP_SEGURA_V6_CATALEGS'+(workContext.centreId?':'+workContext.companyId+':'+workContext.centreId:'');
   const LEGACY_KEY = 'CNR_APP_SEGURA_V5';
 
   const sections = {
@@ -209,10 +211,11 @@
     try {
       const v6 = JSON.parse(localStorage.getItem(STORAGE_KEY));
       if(v6 && v6.records) return normalizeDB(v6);
+      if(workContext.centreId)return normalizeDB(emptyDB());
       const legacy = JSON.parse(localStorage.getItem(LEGACY_KEY));
       if(legacy && legacy.records) return normalizeDB(legacy);
       return normalizeDB(window.__CONTROL_INITIAL__ || emptyDB());
-    } catch(e){ return normalizeDB(window.__CONTROL_INITIAL__ || emptyDB()); }
+    } catch(e){ return normalizeDB(workContext.centreId?emptyDB():(window.__CONTROL_INITIAL__ || emptyDB())); }
   }
   function normalizeDB(raw){
     const out = raw || emptyDB();
@@ -224,7 +227,16 @@
     (out.records.zones||[]).forEach(z=>{ if(!z.actiu) z.actiu='Sí'; });
     return out;
   }
-  function saveDB(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); fetch('/api/control-state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(db)}).catch(()=>{}); updateHeader(); flash('Dades guardades correctament.'); }
+  async function saveDB(){
+    try {
+      const currentContext=JSON.parse(localStorage.getItem('arcadi_work_context_v1')||'{}');
+      if(currentContext.companyId!==workContext.companyId||currentContext.centreId!==workContext.centreId)throw new Error('El centre de treball ha canviat. Torna a obrir Control Normatiu.');
+      localStorage.setItem(STORAGE_KEY,JSON.stringify(db));
+      const response=await fetch('/api/control-state',{method:'POST',headers:{'Content-Type':'application/json',...contextHeaders},body:JSON.stringify(db)});
+      if(!response.ok)throw new Error('No s’ha pogut guardar al servidor. Revisa la connexió i els permisos.');
+      updateHeader();flash('Dades guardades correctament.');
+    } catch(error){alert(error.message);}
+  }
   function flash(msg){ const el=document.getElementById('status'); if(el){ el.textContent=msg; setTimeout(()=>{el.textContent='';},2500);} }
   function esc(s){ return String(s ?? '').replace(/[&<>\"]/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[m]||m)); }
   function today(){ return new Date().toISOString().slice(0,10); }
@@ -251,7 +263,7 @@
     ];
     let html = groups.map(([title, keys]) => `<div class="navTitle">${esc(title)}</div>` + keys.map(k=>`<button data-sec="${k}" class="${k===current?'active':''}">${sections[k].title}</button>`).join('')).join('') +
       `<div class="navTitle">Dades</div><button data-sec="backup">Còpia seguretat / Restaurar</button>`;
-    menu.innerHTML = html;
+    menu.innerHTML = html+'<div class="navTitle">Producció</div><a class="btn" href="/#arcadi-productionRecords" target="_top">Registres de producció / Etiquetes</a>';
     menu.querySelectorAll('button').forEach(b=>b.onclick=()=>{ current=b.dataset.sec; editIndex=null; render(); });
   }
   function updateHeader(){
@@ -314,7 +326,7 @@
     const record = editIndex!==null ? recs[editIndex] : {};
     const formFields = allFields.filter(f=>!ASSIGNMENT_KEYS.includes(f[0])).map(f=>fieldHTML(f, record[f[0]] ?? defaultValue(f))).join('');
     const assignmentFields = allFields.filter(f=>ASSIGNMENT_KEYS.includes(f[0])).map(f=>fieldHTML(f, record[f[0]] ?? defaultValue(f))).join('');
-    const displayFields = [...allFields.filter(f=>!ASSIGNMENT_KEYS.includes(f[0])).slice(0,4), ...allFields.filter(f=>ASSIGNMENT_KEYS.includes(f[0]))];
+    const displayFields = k==='recepcio' ? allFields.filter(f=>['codi_recepcio','data','gs_comp','proveidor','productes','estat','responsable'].includes(f[0])) : [...allFields.filter(f=>!ASSIGNMENT_KEYS.includes(f[0])).slice(0,4), ...allFields.filter(f=>ASSIGNMENT_KEYS.includes(f[0]))];
     const rows = recs.map((r,i)=>`<tr>${displayFields.map(f=>`<td>${esc(r[f[0]])}</td>`).join('')}<td class="no-print"><button class="btn small light" onclick="window.__editRec(${i})">Editar</button> <button class="btn small danger" onclick="window.__delRec(${i})">Eliminar</button></td></tr>`).join('');
     const headers = displayFields.map(f=>`<th>${esc(f[1])}</th>`).join('') + '<th class="no-print">Accions</th>';
     const stat = sectionStats(k);
@@ -450,7 +462,7 @@
     }
   }
   function saveRecord(k){
-    const obj={}; fieldsOf(k).forEach(f=>{ obj[f[0]]=document.getElementById('f_'+f[0]).value.trim(); });
+    const obj=editIndex!==null?{...getRecords(k)[editIndex]}:{};if(workContext.centreId)Object.assign(obj,{companyId:workContext.companyId,centreId:workContext.centreId,scope:'CENTRE'}); fieldsOf(k).forEach(f=>{ obj[f[0]]=document.getElementById('f_'+f[0]).value.trim(); });
     if(k==='zones' && !obj.nom){ alert('Cal posar un nom de zona o equip.'); return; }
     if(k==='productes_neteja' && !obj.producte){ alert('Cal posar el nom del producte.'); return; }
     if(editIndex!==null) getRecords(k)[editIndex]=obj; else getRecords(k).push(obj);
@@ -553,8 +565,8 @@
     document.getElementById('wipe').onclick=()=>{ if(confirm('ATENCIÓ: vols esborrar totes les dades guardades?')){ db=normalizeDB(emptyDB()); saveDB(); render(); } };
   }
   render();
-  fetch('/api/control-state').then(r=>r.json()).then(remote=>{if(remote&&remote.records){db=normalizeDB(remote);localStorage.setItem(STORAGE_KEY,JSON.stringify(db));render();}}).catch(()=>{});
-  fetch('/api/data').then(r=>r.ok?r.json():Promise.reject()).then(appData=>{employees=Array.isArray(appData.employees)?appData.employees:[];render();}).catch(()=>{});
+  fetch('/api/control-state',{headers:contextHeaders}).then(r=>r.json()).then(remote=>{if(remote&&remote.records){db=normalizeDB(remote);localStorage.setItem(STORAGE_KEY,JSON.stringify(db));render();}}).catch(()=>{});
+  fetch('/api/state',{headers:contextHeaders}).then(r=>r.ok?r.json():Promise.reject()).then(appData=>{employees=Array.isArray(appData.employees)?appData.employees:[];render();}).catch(()=>{});
 })();
 </script>
 </body>
