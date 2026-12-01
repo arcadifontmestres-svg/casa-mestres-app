@@ -22,6 +22,25 @@
   return Array.from({length:count},(_,i)=>Number(Math.min(p,q-i*p).toFixed(6)));
  }
  const fmt=v=>number(v).toLocaleString('ca-ES',{maximumFractionDigits:6});
+ function expiryDate(date,life){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date||'')))return null;
+  const start=new Date(date+'T00:00:00Z');
+  if(!Number.isFinite(start.getTime())||start.toISOString().slice(0,10)!==date)return null;
+  const words={un:1,una:1,uno:1,dos:2,dues:2,tres:3,quatre:4,cuatro:4,cinc:5,cinco:5,sis:6,seis:6,set:7,siete:7,vuit:8,ocho:8,nou:9,nueve:9,deu:10,diez:10,onze:11,once:11,dotze:12,doce:12};
+  const normalized=String(life||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const match=normalized.match(/^(\d+|[a-z]+)\s+(dia|dies|dias|setmana|setmanes|semana|semanas|mes|mesos|meses|any|anys|ano|anos)$/);
+  if(!match)return null;
+  const qty=/^\d+$/.test(match[1])?Number(match[1]):words[match[1]];
+  if(!Number.isSafeInteger(qty)||qty<=0||qty>36600)return null;
+  const result=new Date(start),unit=match[2];
+  if(/^(mes|any|ano)/.test(unit)){
+   const months=qty*(/^(any|ano)/.test(unit)?12:1),day=start.getUTCDate();
+   result.setUTCDate(1);result.setUTCMonth(result.getUTCMonth()+months);
+   const last=new Date(result);last.setUTCMonth(last.getUTCMonth()+1);last.setUTCDate(0);
+   result.setUTCDate(Math.min(day,last.getUTCDate()));
+  }else result.setUTCDate(result.getUTCDate()+qty*(/^(set|sem)/.test(unit)?7:1));
+  return Number.isFinite(result.getTime())&&result.getUTCFullYear()<=9999?result.toISOString().slice(0,10):null;
+ }
  function registerHTML(r,packing){
   const a=r.execution||{},blank=v=>v===undefined||v===null||v===''?'________________':esc(v);
   const cell=(title,value)=>`<td><b>${title}</b><p>${blank(value)}</p></td>`;
@@ -38,19 +57,20 @@
   const packing=r.packQty?packs(r.quantity,r.packQty):null;
   if(label&&!packing)throw new Error('Revisa la producció i indica la quantitat de cada envàs abans d’imprimir etiquetes.');
   const title=label?'Etiquetes de producció':'Fitxa de producció';
-  const text=label?packing.map((q,i)=>`<section class="label"><div class="label-content"><h2>${esc(r.item)}</h2><p><b>Lot:</b> ${esc(r.lot)}</p><p><b>Producció:</b> ${esc(r.date)}</p><p><b>Contingut:</b> ${fmt(q)} ${esc(r.unit)}</p><p><b>Conservació:</b> ${esc(r.conservation||'No informada')}</p>${r.life?`<p><b>Vida útil segons fitxa:</b> ${esc(r.life)}</p>`:''}<p>Envàs ${i+1} / ${packing.length}</p></div></section>`).join(''):'';
+  const productionDate=r.execution?.date||r.date,limit=expiryDate(productionDate,r.life);
+  const text=label?packing.map(q=>`<section class="label"><div class="label-content"><h2>${esc(r.item)}</h2><p><b>Lot:</b> ${esc(r.lot)}</p><p><b>Data límit:</b> ${limit?limit.split('-').reverse().join('/'):'Pendent de definir'}</p><p><b>Contingut:</b> ${fmt(q)} ${esc(r.unit)}</p><p><b>Conservació:</b> ${esc(r.conservation||'No informada')}</p></div></section>`).join(''):'';
   // Explicit sheets keep each adhesive at its physical size, including a partial last sheet.
   const sheets=label?text.match(/<section class="label">[\s\S]*?<\/section>/g):null;
   const content=label?Array.from({length:Math.ceil(sheets.length/24)},(_,i)=>`<div class="label-sheet">${sheets.slice(i*24,i*24+24).join('')}</div>`).join(''):registerHTML(r,packing);
   const labelCSS=label?`@page{size:A4 portrait;margin:8.5mm 0}.label-sheet{display:grid;grid-template-columns:repeat(3,70mm);grid-template-rows:repeat(8,35mm);gap:0;width:210mm;height:280mm;box-sizing:border-box;break-after:page;page-break-after:always}.label-sheet:last-child{break-after:auto;page-break-after:auto}.label{box-sizing:border-box;position:relative;overflow:hidden;width:70mm;height:35mm;padding:0;font-size:7.5pt;line-height:1.1;overflow-wrap:anywhere;break-inside:avoid;outline:1px dashed #bbb;outline-offset:-1px}.label-content{position:absolute;left:18mm;top:12mm;width:49mm;transform-origin:top left}.label h2{font-size:9pt;line-height:1.1;margin:0 0 1mm}.label p{margin:0 0 .4mm}@media screen{.label-sheet{margin:0 auto 20px;box-shadow:0 0 4px #aaa}}@media print{.label{outline:none}}`:'@page{size:A4 portrait;margin:12mm}body{font-size:11px}h1{font-size:18px}h2{font-size:17px}h3{font-size:12px;margin:16px 0 7px;break-after:avoid}th,td{padding:7px;overflow-wrap:anywhere}td p{margin:7px 0;min-height:14px}tr{break-inside:avoid}table{table-layout:fixed}header p{font-size:10px}';
   // Fit long text inside its adhesive while keeping the requested text origin fixed.
   const labelFit=label?'<script>function fitLabels(){document.querySelectorAll(".label-content").forEach(function(content){content.style.transform="none";var label=content.parentElement,available=label.clientHeight-parseFloat(getComputedStyle(content).top)-2*96/25.4;var scale=Math.min(1,available/content.scrollHeight);content.style.transform="scale("+scale+")";});}fitLabels();document.fonts.ready.then(fitLabels);window.addEventListener("beforeprint",fitLabels);</script>':'';
-  return `<!doctype html><html lang="ca"><head><meta charset="utf-8"><title>${title} · ${esc(r.item)}</title><style>body{font:14px Arial,sans-serif;margin:24px;color:#111;background:#fff}table{border-collapse:collapse;width:100%}th,td{border:1px solid #aaa;padding:8px;text-align:left}h2{margin-top:0}.multiline{white-space:pre-wrap}.toolbar{margin-bottom:20px}button{padding:12px 24px;font-size:16px}@media print{.toolbar{display:none}body{margin:0}thead{display:table-header-group}}${labelCSS}</style></head><body><div class="toolbar"><button onclick="window.print()">Imprimir</button><p>${label?packing.length+' etiquetes · '+Math.ceil(packing.length/24)+' fulls A4 · 24 per full (3 × 8) · 70 × 35 mm · Etibox 119750. Imprimeix a mida real (100%), sense capçaleres ni peus. Text ajustat 15 mm a la dreta i 10 mm avall. Graella de 24 etiquetes conservada.':'Comprova la fitxa abans d’imprimir.'}</p></div><main class="${label?'labels':''}">${content}</main>${labelFit}</body></html>`;
+  return `<!doctype html><html lang="ca"><head><meta charset="utf-8"><title>${title} · ${esc(r.item)}</title><style>body{font:14px Arial,sans-serif;margin:24px;color:#111;background:#fff}table{border-collapse:collapse;width:100%}th,td{border:1px solid #aaa;padding:8px;text-align:left}h2{margin-top:0}.multiline{white-space:pre-wrap}.toolbar{margin-bottom:20px}button{padding:12px 24px;font-size:16px}@media print{.toolbar{display:none}body{margin:0}thead{display:table-header-group}}${labelCSS}</style></head><body><div class="toolbar"><button onclick="window.print()">Imprimir</button><p>${label?packing.length+' etiquetes · '+Math.ceil(packing.length/24)+' fulls A4 · 24 per full (3 × 8) · 70 × 35 mm · Etibox 119750. Imprimeix a mida real (100%), sense capçaleres ni peus. Text ajustat 15 mm a la dreta i 10 mm avall. Graella de 24 etiquetes conservada.'+(limit?' Data límit calculada amb la vida útil del lot ('+esc(r.life)+') i la data '+esc(productionDate.split('-').reverse().join('/'))+'.':' Data límit pendent: cal una data de producció vàlida i una vida útil com ara «3 mesos» o «7 dies» a la fitxa de la producció.'):'Comprova la fitxa abans d’imprimir.'}</p></div><main class="${label?'labels':''}">${content}</main>${labelFit}</body></html>`;
  }
  function batchDocumentHTML(records){
   if(!Array.isArray(records)||!records.length)throw new Error('Selecciona almenys una fitxa.');
   const content=records.map(r=>'<section class="production-record">'+registerHTML(r,r.packQty?packs(r.quantity,r.packQty):null)+'</section>').join('');
   return documentHTML(records[0]).replace(/<title>[\s\S]*?<\/title>/,'<title>Fitxes de producció · '+records.length+'</title>').replace('</style>','.production-record+.production-record{break-before:page;page-break-before:always}</style>').replace(/<main class="">[\s\S]*?<\/main>/,()=>'<main>'+content+'</main>').replace('Comprova la fitxa abans d’imprimir.',records.length+' fitxes seleccionades. Cada fitxa comença en una pàgina nova.');
  }
- return {unit,convert,parsePack,reference,packs,documentHTML,batchDocumentHTML};
+ return {unit,convert,parsePack,reference,packs,expiryDate,documentHTML,batchDocumentHTML};
 });
