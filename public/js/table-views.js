@@ -32,8 +32,9 @@
     for (const item of rows) {
       const action = [...item.row.querySelectorAll('[onclick]')].map(el => el.getAttribute('onclick')).find(value => /^openForm\('(products|bases|dishes|saleItems|documents)'\s*,/.test(value));
       const match = action?.match(/^openForm\('(products|bases|dishes|saleItems|documents)'\s*,\s*'([^']+)'\)/);
-      if (!match) continue;
-      item.record = {type:match[1],id:match[2]};
+      const production = [...item.row.querySelectorAll('[onclick]')].map(el=>el.getAttribute('onclick')).map(value=>value.match(/^ProductionNeeds\.openRegister\('([^']+)'\)/)).find(Boolean);
+      if (!match && !production) continue;
+      item.record = production ? {type:'productionRecords',id:production[1]} : {type:match[1],id:match[2]};
       const box = document.createElement('input');
       box.type = 'checkbox';box.dataset.recordSelect = '';
       box.setAttribute('aria-label', 'Seleccionar ' + item.values.filter(Boolean).slice(0,3).join(' · '));
@@ -52,6 +53,12 @@
     if (rows.some(item => item.record)) {
       selectionBar = document.createElement('div');selectionBar.className = 'toolbar';
       selectionBar.innerHTML = '<label><input type="checkbox" data-select-visible> Seleccionar visibles</label> <button type="button" class="btn secondary" data-clear-selection>Desmarcar tots</button> <span data-selection-count role="status"></span>';
+      if(rows.some(item=>item.record?.type==='productionRecords')){
+        selectionBar.querySelector('[data-select-visible]').parentElement.lastChild.textContent=' Seleccionar totes les visibles';
+        const print=document.createElement('button');print.type='button';print.className='btn';print.dataset.printProductions='';print.textContent='Imprimir fitxes seleccionades';print.disabled=true;
+        print.onclick=()=>window.ProductionNeeds.printSelectedProductions(window.ArcadiTableSelection.snapshot(table)?.records.filter(x=>x.type==='productionRecords').map(x=>x.id)||[]);
+        selectionBar.append(print);
+      }
       panel.append(selectionBar);
       selectionBar.querySelector('[data-select-visible]').onchange = event => {
         rows.filter(item => item.box && !item.row.hidden).forEach(item => {item.box.checked = event.target.checked;event.target.checked ? selected.add(item) : selected.delete(item);});updateSelection();
@@ -62,8 +69,9 @@
       if (!selectionBar) return;
       const visible = rows.filter(item => item.box && !item.row.hidden), count = visible.filter(item => selected.has(item)).length;
       const all = selectionBar.querySelector('[data-select-visible]');all.checked=visible.length>0&&count===visible.length;all.indeterminate=count>0&&count<visible.length;
+      const print=selectionBar.querySelector('[data-print-productions]');if(print)print.disabled=selected.size===0;
       const hidden = [...selected].filter(item => item.row.hidden).length;
-      selectionBar.querySelector('[data-selection-count]').textContent = selected.size ? `${selected.size} seleccionats${hidden ? ` (${hidden} fora del filtre)` : ''}` : 'Sense selecció: s’imprimeixen els visibles';
+      selectionBar.querySelector('[data-selection-count]').textContent = selected.size ? `${selected.size} seleccionats${hidden ? ` (${hidden} fora del filtre)` : ''}` : print ? 'Selecciona les fitxes que vols imprimir' : 'Sense selecció: s’imprimeixen els visibles';
     }
     views.set(table, {snapshot() {
       const picked = [...body.rows].map(row => rows.find(item => item.row === row)).filter(item => item && (selected.size ? selected.has(item) : !item.row.hidden));

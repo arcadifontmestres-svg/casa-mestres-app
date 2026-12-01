@@ -140,6 +140,25 @@ state.productionRecords=[{id:'legacy',companyId,centreId:'centre_a',scope:'CENTR
   await page.getByText('PREVIST · Peix 20 kg',{exact:true}).waitFor();
   await page.getByRole('link',{name:'Registres de producció / Etiquetes',exact:true}).click();
   await page.getByRole('button',{name:'Registre',exact:true}).waitFor();
+  const source=structuredClone(state.productionRecords[0]);
+  state.productionRecords=[source,{...source,id:'second',item:'Segona fitxa',lot:'LOT-DOS'},{...source,id:'third',item:'Tercera fitxa',lot:'LOT-TRES'}];
+  await page.evaluate(async()=>{await ArcadiCore.refresh();ProductionNeeds.renderProductions();});
+  await page.locator('[data-record-select]').first().waitFor();
+  const printSelected=page.getByRole('button',{name:'Imprimir fitxes seleccionades',exact:true});
+  assert.equal(await printSelected.isDisabled(),true);
+  async function checkBatch(expected){
+    const opened=page.waitForEvent('popup');await printSelected.click();const preview=await opened;await preview.waitForLoadState();
+    assert.deepEqual(await preview.locator('.production-record header + table tr:first-child td:last-child p').allTextContents(),expected);
+    const pdf=await preview.pdf({preferCSSPageSize:true});assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,expected.length);
+    await preview.close();
+  }
+  await page.locator('[data-record-select]').nth(0).check();await checkBatch(['LOT-CONSERVAT']);
+  await page.locator('[data-record-select]').nth(1).check();await checkBatch(['LOT-CONSERVAT','LOT-DOS']);
+  await page.locator('[data-select-visible]').check();await checkBatch(['LOT-CONSERVAT','LOT-DOS','LOT-TRES']);
+  await page.getByRole('button',{name:'Desmarcar tots',exact:true}).click();assert.equal(await printSelected.isDisabled(),true);
+  await page.locator('[data-query]').fill('Segona fitxa');await page.locator('[data-select-visible]').check();await checkBatch(['LOT-DOS']);
+  await page.locator('[data-query]').fill('Tercera fitxa');await page.locator('[data-select-visible]').check();await checkBatch(['LOT-DOS','LOT-TRES']);
+  await page.getByRole('button',{name:'Desmarcar tots',exact:true}).click();assert.equal(await printSelected.isDisabled(),true);
   assert.equal(errors.length,0,errors.join('\n'));
   console.log('Browser: repair empty production, preserve lot, units, reference yield, ingredient sheet, 40 labels, print/PDF and consolidated-needs protection OK');
  }finally{await browser.close();server.close()}
