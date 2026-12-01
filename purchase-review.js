@@ -51,7 +51,30 @@ function findProposal(data, context, id) {
   return order;
 }
 
+function recover(data,context,input,access){
+  const order=findProposal(data,context,input.id),candidate=input.candidate;
+  if(input.revision!==revision(order))fail('La proposta ha canviat. Torna-la a obrir abans de recuperar.');
+  if(!pending(order)||order.authorizedAt||order.reviewHistory?.length)fail('Només es pot recuperar una proposta pendent sense revisions.');
+  if(typeof order.lines!=='string'||!/^\[object Object\](?:,\[object Object\])*$/.test(order.lines))fail('Aquesta proposta no té el format malmès que es pot recuperar.');
+  if(!candidate||candidate.id!==order.id||candidate.code!==order.code||!sameScope(candidate,order))fail('La còpia no correspon a aquesta proposta i centre.',400);
+  if(!Array.isArray(candidate.lines)||candidate.lines.length!==order.lines.split(',').length)fail('El nombre de línies de la còpia no coincideix amb la proposta.',400);
+  if(candidate.recovery?.previousLines&&candidate.recovery.previousLines!==order.lines)fail('La còpia correspon a una altra versió de les línies.',409);
+  const keys=new Set();
+  const lines=candidate.lines.map(x=>{
+    if(!x||typeof x.productId!=='string'||!x.productId||typeof x.productName!=='string'||!x.productName.trim()||typeof x.unit!=='string'||!x.unit.trim()||typeof x.qty!=='number'||!Number.isFinite(x.qty)||x.qty<=0)fail('La còpia conté una línia incompleta o una quantitat invàlida.',400);
+    const key=x.productId+'|'+x.unit;if(keys.has(key))fail('Hi ha productes duplicats a la còpia.',400);keys.add(key);
+    const line={productId:x.productId,productName:x.productName,qty:x.qty,unit:x.unit,resolution:'PENDENT_DIRECCIO'};
+    for(const key of ['forecastQty','stockQty','alreadyOrderedQty'])if(x[key]!==undefined){if(typeof x[key]!=='number'||!Number.isFinite(x[key])||x[key]<0)fail('La còpia conté quantitats de previsió invàlides.',400);line[key]=x[key];}
+    return line;
+  });
+  const previousLines=order.lines,previousStatus=order.status,now=new Date().toISOString();
+  order.lines=lines;order.status='Pendent autorització Direcció';order.updatedAt=now;
+  order.recoveryHistory=[...(order.recoveryHistory||[]),{at:now,actor:access.actor,source:String(input.source||'Còpia aportada').slice(0,250),sha256:crypto.createHash('sha256').update(JSON.stringify(candidate)).digest('hex'),previousLines,previousStatus,lineCount:lines.length,method:String(candidate.recovery?.method||'Línies de la còpia aportada').slice(0,2000)}];
+  return order;
+}
+
 function review(data, context, input, access) {
+  if(input.action==='recover')return recover(data,context,input,access);
   if (!['save', 'authorize', 'reject'].includes(input.action)) fail('Acció no vàlida.', 400);
   if (input.action !== 'save' && !access.unlocked) fail('Desbloqueja Direcció per autoritzar o rebutjar la proposta.', 403);
   const order = findProposal(data, context, input.id);
