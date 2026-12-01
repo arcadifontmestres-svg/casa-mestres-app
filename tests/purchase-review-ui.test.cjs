@@ -33,6 +33,17 @@ const {start}=require('./purchase-review-fixture.cjs');
   const saved=(await f.request('/api/purchase-review?id=one')).data.order;
   assert.equal(saved.lines[0].qty,5);assert.equal(saved.lines[0].productId,'fish');assert.equal(saved.supplier,'Proveïdor de prova');
   if(process.env.PURCHASE_SCREENSHOT)await page.screenshot({path:process.env.PURCHASE_SCREENSHOT});
+  await page.getByRole('button',{name:'Tancar',exact:true}).click();
+  await page.locator('#view tr').filter({hasText:'GS-COMP-PROP-broken'}).getByRole('button',{name:'Revisar / Autoritzar',exact:true}).click();
+  await page.locator('#purchaseRecoveryFile').setInputFiles({name:'wrong.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({purchaseOrder:{...f.recoveryCandidate,id:'other'}}))});
+  await page.getByText('La còpia no conté les línies recuperables d’aquesta proposta.',{exact:true}).waitFor();
+  await page.locator('#purchaseRecoveryFile').setInputFiles({name:'recovery.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({purchaseOrder:f.recoveryCandidate}))});
+  await page.getByRole('button',{name:'Recuperar 1 línies',exact:true}).click();
+  await page.getByText('Línies recuperades de la còpia. Revisa les quantitats i unitats abans d’autoritzar.',{exact:true}).waitFor();
+  assert.equal(await page.locator('[data-qty]').inputValue(),'2');
+  assert.equal(await page.locator('#purchaseReviewStatus').innerText(),'Pendent autorització Direcció');
+  assert.equal(await page.locator('#purchaseSupplier').inputValue(),'Conservar proveïdor');
+  const recovered=(await f.request('/api/purchase-review?id=broken')).data.order;assert.equal(recovered.lines.length,1);assert.equal(recovered.authorizedAt,undefined);
   assert.deepEqual(errors,[]);
   console.log('Browser purchase review: readable rows, pending status, save, unlock, approve and locked audit OK');
  }finally{await browser?.close();await f.stop()}
