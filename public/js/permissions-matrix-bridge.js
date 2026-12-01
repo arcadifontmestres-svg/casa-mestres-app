@@ -100,7 +100,7 @@ window.fetch=async function(input,init={}){
     }catch{}
   }
 
-  if(isDirectionUnlock&&method==='POST'&&response.ok){
+  if(isDirectionUnlock&&method==='POST'&&response.ok&&!document.getElementById('purchaseReviewForm')){
     setTimeout(()=>location.reload(),80);
   }
   return response;

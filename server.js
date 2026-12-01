@@ -7,6 +7,7 @@ const { exec } = require('child_process');
 const { handleMcpRequest } = require('./mcp.js');
 const { authenticateBearer, handleOAuthRequest, oauthChallenge } = require('./oauth.js');
 const { createCriterion, updateCriterion, transitionCriterion } = require('./criteria.js');
+const purchaseReview = require('./purchase-review.js');
 
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -1055,6 +1056,19 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { received: true });
     }
 
+    if (pathname === '/api/purchase-review' && ['GET', 'POST'].includes(req.method)) {
+      if (!requireAdmin(req, res)) return;
+      const context = requestContext(req);
+      if (req.method === 'GET') {
+        const order = purchaseReview.findProposal(readContextData(readData(), context), context, url.searchParams.get('id'));
+        return send(res, 200, { order, revision: purchaseReview.revision(order), unlocked: directionUnlocked(req), configured: Boolean(directionPasswordRecord(readData())) });
+      }
+      if (req.headers['sec-fetch-site'] === 'cross-site' || (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host)) return send(res, 403, { error: 'Origen de la petició no permès.' });
+      const input = await bodyJson(req);
+      const order = await mutateData(data => purchaseReview.review(data, context, input, { unlocked: directionUnlocked(req), actor: process.env.ADMIN_USER || 'Direcció' }), context);
+      return send(res, 200, { order, revision: purchaseReview.revision(order) });
+    }
+
     if (pathname === '/api/state' && req.method === 'GET') {
       if (!requireAdmin(req, res)) return;
       return send(res, 200, readContextData(readData(), requestContext(req)));
@@ -1074,6 +1088,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 403, { error: 'Cal desbloquejar Direcció per modificar autoritzacions.' });
       }
       const state = await mutateData(current => {
+        purchaseReview.protectState(current, incoming);
         const reservations = current.reservations || [];
         const commercialSendHistory = current.commercialSendHistory || [];
         for (const proposal of incoming.commercialProposals || []) {

@@ -616,6 +616,7 @@ async function createArcadiMcpServer(context) {
       data.purchaseOrders = data.purchaseOrders || [];
       const purchaseOrder = data.purchaseOrders.find(item => item.id === input.id);
       if (!purchaseOrder) return null;
+      if (require('./purchase-review.js').isProposal(purchaseOrder)) throw new Error('Revisa i autoritza aquesta proposta a Compres amb Direcció desbloquejada.');
       if (purchaseOrder.lastRequestId === input.requestId) return { updated: false, purchaseOrder: sanitizePurchase(purchaseOrder) };
       if (input.status !== undefined) purchaseOrder.status = input.status;
       if (input.responsible !== undefined) purchaseOrder.responsible = cleanText(input.responsible, 160);

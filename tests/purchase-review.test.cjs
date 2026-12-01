@@ -1,0 +1,45 @@
+const assert=require('node:assert/strict');
+const {start}=require('./purchase-review-fixture.cjs');
+(async()=>{
+ const f=await start();try{
+ const req=f.request, get=()=>req('/api/purchase-review?id=one');
+ const fields={supplier:'Proveïdor de prova',responsible:'Cuina',notes:'Revisada',quantities:[4]};
+ assert.equal((await req('/api/purchase-review?id=one',{headers:{Authorization:''}})).status,401);
+ assert.equal((await req('/api/purchase-review?id=one',{headers:{'X-Arcadi-Centre-Id':'other'}})).status,404);
+ assert.equal((await req('/api/purchase-review?id=one',{headers:{'X-Arcadi-Centre-Id':''}})).status,400);
+ let current=(await get()).data;
+ assert.equal(current.order.status,'Pendent autorització Direcció');
+ const post=(body,cookie='',headers={})=>req('/api/purchase-review',{method:'POST',headers:{Cookie:cookie,...headers},body:JSON.stringify(body)});
+ const input=()=>({id:'one',revision:current.revision,action:'save',fields});
+ assert.equal((await post({...input(),action:'authorize'})).status,403);
+ assert.equal((await post({...input(),fields:{...fields,quantities:[0]}})).status,400);
+ const before=(await req('/api/state')).data;
+ const saved=await post(input());assert.equal(saved.status,200);current=saved.data;
+ assert.equal(current.order.lines[0].productId,'fish');assert.equal(current.order.lines[0].forecastQty,3);
+ assert.equal(current.order.lines[0].qty,4);assert.equal(current.order.status,'Pendent autorització Direcció');
+ assert.equal((await post({...input(),revision:'stale'})).status,409);
+ let after=(await req('/api/state')).data;
+ assert.deepEqual(after.productForecasts,before.productForecasts);
+ const raw=state=>req('/api/state',{method:'POST',body:JSON.stringify(state)});
+ const corrupt=structuredClone(after);corrupt.purchaseOrders[0].lines='[object Object]';assert.equal((await raw(corrupt)).status,409);
+ const bypass=structuredClone(after);bypass.purchaseOrders[0].status='Autoritzada';assert.equal((await raw(bypass)).status,409);
+ const removed=structuredClone(after);removed.purchaseOrders.shift();assert.equal((await raw(removed)).status,409);
+ const forged=structuredClone(after);forged.purchaseOrders.push({...after.purchaseOrders[0],id:'forged',status:'Autoritzada'});assert.equal((await raw(forged)).status,403);
+ const setup=await req('/api/direction/setup',{method:'POST',body:JSON.stringify({password:'fixture-direction-password'})});assert.equal(setup.status,200);
+ const cookie=setup.cookie;
+ assert.equal((await post({...input(),action:'authorize'},cookie,{Origin:'https://other.invalid'})).status,403);
+ const approved=await post({...input(),action:'authorize'},cookie);assert.equal(approved.status,200);
+ assert.equal(approved.data.order.status,'Autoritzada');assert.equal(approved.data.order.authorizedBy,'review-test');
+ assert.equal(approved.data.order.reviewHistory.length,2);
+ assert.equal((await post({...input(),action:'authorize'},cookie)).status,409);
+ assert.equal((await raw(after)).status,409,'old tabs cannot roll back approval');
+ current=approved.data;assert.equal((await post(input(),cookie)).status,409,'approved content locked');
+ const second=(await req('/api/purchase-review?id=two')).data;
+ assert.equal((await post({id:'two',revision:second.revision,action:'reject',fields},cookie)).status,400);
+ const rejected=await post({id:'two',revision:second.revision,action:'reject',fields,reason:'Duplicada'},cookie);
+ assert.equal(rejected.status,200);assert.equal(rejected.data.order.status,'Rebutjada');
+ after=(await req('/api/state')).data;assert.equal((await raw(after)).status,200,'unrelated state saves still work');
+ assert.deepEqual(after.productForecasts,before.productForecasts);
+ console.log('Purchase review: direction auth, scope, revision conflicts, structured lines, audit, rejection and raw-state protection OK');
+ }finally{await f.stop()}
+})().catch(err=>{console.error(err);process.exitCode=1});
