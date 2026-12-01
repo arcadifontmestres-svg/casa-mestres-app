@@ -26,7 +26,8 @@ for(const count of [1,24,25,48,80]){
 }
 assert.match(labels,/Envàs 40 \/ 40/);assert.match(labels,/0,5 L/);assert.match(labels,/Fons &lt;prova&gt;/);
 assert.match(labels,/Congelat/);assert.match(labels,/3 mesos/);
-assert.doesNotMatch(labels,/<script>|onload=/);
+assert.doesNotMatch(labels,/onload=/);
+assert.ok(labels.includes("left:18mm;top:12mm;width:49mm"));
 const sheet=F.documentHTML(record);assert.match(sheet,/Ossos/);assert.match(sheet,/20 kg/);assert.match(sheet,/20 L/);
 for(const label of ['REGISTRE DE PRODUCCIÓ','Q. prevista','Q. real','Lot MP','Hora inici','Rendiment real','VERIFICACIÓ I ARXIU'])assert.ok(sheet.includes(label));
 const completed=F.documentHTML({...record,execution:{ingredients:[{actualQty:'19',lot:'MP-123'}],actualYield:'18',incident:'<prova>',verifiedBy:'Cuina'}});

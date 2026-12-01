@@ -87,6 +87,18 @@ state.productionRecords=[{id:'legacy',companyId,centreId:'centre_a',scope:'CENTR
   assert.ok(Math.abs(geometry.width-70*96/25.4)<0.1);
   assert.ok(Math.abs(geometry.height-35*96/25.4)<0.1);
   assert.equal(geometry.overflow,false);
+  async function checkTextPositions(){
+   const positions=await labels.locator('.label').evaluateAll(elements=>elements.map(el=>{
+    const box=el.getBoundingClientRect(),text=el.querySelector('.label-content').getBoundingClientRect();
+    return {x:text.left-box.left,y:text.top-box.top,right:box.right-text.right,bottom:box.bottom-text.bottom};
+   }));
+   for(const p of positions){
+    assert.ok(Math.abs(p.x-18*96/25.4)<0.2,'All texts move 15 mm right from the previous 3 mm inset');
+    assert.ok(Math.abs(p.y-12*96/25.4)<0.2,'All texts move 10 mm down from the previous 2 mm inset');
+    assert.ok(p.right>=0&&p.bottom>=0,'Text stays inside every label, including the last row/column');
+   }
+  }
+  await checkTextPositions();
   const pdf=await labels.pdf({preferCSSPageSize:true});assert.ok(pdf.length>1000);
   assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,2,'40 labels occupy exactly two A4 pages');
   // A partial sheet keeps its physical grid and must not create a trailing blank page.
@@ -99,6 +111,7 @@ state.productionRecords=[{id:'legacy',companyId,centreId:'centre_a',scope:'CENTR
   await labels.setContent(F.documentHTML(r,true));
   await labels.setContent(F.documentHTML({...r,item:'Llom de bacallà amb mongetes del ganxet i salsa verda',lot:'PROD-20261201-TEST',life:'3 mesos',conservation:'Congelat a -18 °C'},true));
   assert.equal(await labels.locator('.label').first().evaluate(el=>el.scrollHeight>el.clientHeight),false,'Long dish name fits the 70 × 35 mm label');
+  await checkTextPositions();
   if(process.env.PRODUCTION_SCREENSHOT)await labels.screenshot({path:process.env.PRODUCTION_SCREENSHOT});
   // Changing the master recipe does not rewrite a saved production on reprint.
   state.bases[0].ingredients[0].qty=99;await page.reload();
