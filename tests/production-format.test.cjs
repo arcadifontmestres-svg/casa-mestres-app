@@ -1,5 +1,14 @@
 const assert=require('node:assert/strict');
 const F=require('../public/js/production-format.js');
+assert.equal(F.expiryDate('2026-12-01','3 mesos'),'2027-03-01');
+assert.equal(F.expiryDate('2026-12-01','tres mesos'),'2027-03-01');
+assert.equal(F.expiryDate('2026-01-31','1 mes'),'2026-02-28');
+assert.equal(F.expiryDate('2028-01-31','1 mes'),'2028-02-29');
+assert.equal(F.expiryDate('2028-02-29','1 any'),'2029-02-28');
+assert.equal(F.expiryDate('2026-03-28','dos días'),'2026-03-30');
+assert.equal(F.expiryDate('2026-12-25','2 setmanes'),'2027-01-08');
+for(const life of ['', '3-6 mesos','3 mesos congelat o 3 dies obert','0 dies','1.5 mesos','3'])assert.equal(F.expiryDate('2026-12-01',life),null);
+assert.equal(F.expiryDate('2026-02-30','3 mesos'),null);
 assert.equal(F.parsePack('0.5','L'),0.5);
 assert.equal(F.parsePack('0,5 L','L'),0.5);
 assert.equal(F.parsePack('500 ml','L'),0.5);
@@ -24,10 +33,12 @@ for(const count of [1,24,25,48,80]){
  assert.equal((html.match(/class="label"/g)||[]).length,count);
  assert.equal((html.match(/class="label-sheet"/g)||[]).length,Math.ceil(count/24));
 }
-assert.match(labels,/Envàs 40 \/ 40/);assert.match(labels,/0,5 L/);assert.match(labels,/Fons &lt;prova&gt;/);
+assert.doesNotMatch(labels,/Envàs 40 \/ 40|<b>Producció:<\/b>/);assert.match(labels,/<b>Data límit:<\/b> 28\/02\/2027/);assert.match(labels,/0,5 L/);assert.match(labels,/Fons &lt;prova&gt;/);
 assert.match(labels,/Congelat/);assert.match(labels,/3 mesos/);
 assert.doesNotMatch(labels,/onload=/);
 assert.ok(labels.includes("left:18mm;top:12mm;width:49mm"));
+assert.match(F.documentHTML({...record,execution:{date:'2026-12-05'}},true),/<b>Data límit:<\/b> 05\/03\/2027/);
+assert.match(F.documentHTML({...record,life:''},true),/<b>Data límit:<\/b> Pendent de definir/);
 const sheet=F.documentHTML(record);assert.match(sheet,/Ossos/);assert.match(sheet,/20 kg/);assert.match(sheet,/20 L/);
 for(const label of ['REGISTRE DE PRODUCCIÓ','Q. prevista','Q. real','Lot MP','Hora inici','Rendiment real','VERIFICACIÓ I ARXIU'])assert.ok(sheet.includes(label));
 const completed=F.documentHTML({...record,execution:{ingredients:[{actualQty:'19',lot:'MP-123'}],actualYield:'18',incident:'<prova>',verifiedBy:'Cuina'}});

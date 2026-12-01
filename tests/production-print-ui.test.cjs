@@ -77,7 +77,8 @@ state.productionRecords=[{id:'legacy',companyId,centreId:'centre_a',scope:'CENTR
   const labelPopup=page.waitForEvent('popup');await page.getByRole('button',{name:'Etiquetes',exact:true}).click();
   const labels=await labelPopup;await labels.waitForLoadState();
   assert.equal(await labels.locator('.label').count(),40);
-  assert.match(await labels.locator('.label').last().innerText(),/Envàs 40 \/ 40/);
+  assert.match(await labels.locator('.label').last().innerText(),/Data límit: 28\/02\/2027/);
+  assert.doesNotMatch(await labels.locator('.label').last().innerText(),/Envàs|Producció:/);
   assert.match(await labels.locator('.label').first().innerText(),/Contingut: 0,5 L/);
   assert.match(await labels.locator('.label').first().innerText(),/LOT-CONSERVAT/);
   assert.match(await labels.locator('.label').first().innerText(),/Congelat/);
