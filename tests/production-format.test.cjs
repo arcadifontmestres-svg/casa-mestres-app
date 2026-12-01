@@ -33,3 +33,8 @@ const completed=F.documentHTML({...record,execution:{ingredients:[{actualQty:'19
 assert.match(completed,/MP-123/);assert.match(completed,/&lt;prova&gt;/);assert.match(completed,/20 kg/);
 assert.throws(()=>F.documentHTML({...record,packQty:null},true),/envàs/);
 console.log('Production formats: packaging, partial bags, units, reference yield and printable content OK');
+
+const batch=F.batchDocumentHTML([record,{...record,item:'Segona fitxa',lot:'LOT-DOS'}]);
+assert.equal((batch.match(/class="production-record"/g)||[]).length,2);
+assert.match(batch,/LOT-DOS/);assert.match(batch,/break-before:page/);assert.match(batch,/Fons &lt;prova&gt;/);
+assert.throws(()=>F.batchDocumentHTML([]),/Selecciona/);

@@ -150,6 +150,17 @@ function printDoc(r,label=false){
   w.document.open();w.document.write(html);w.document.close();
  }catch(error){alert(error.message)}
 }
+function printSelectedProductions(ids){
+ try{
+  const records=[...new Set(ids)].map(id=>find(id));
+  if(!records.length||records.some(r=>!r))throw Error('La selecció ha canviat. Torna a seleccionar les produccions.');
+  const incomplete=records.filter(r=>!(r.ingredients||[]).length);
+  if(incomplete.length)throw Error('Cal revisar les fitxes sense ingredients abans d’imprimir: '+incomplete.map(r=>r.item+' ('+r.lot+')').join(', '));
+  const html=window.ProductionFormat.batchDocumentHTML(records),w=window.open('','_blank');
+  if(!w)throw Error('El navegador ha bloquejat la vista prèvia. Permet les finestres emergents per a aquesta aplicació.');
+  w.document.open();w.document.write(html);w.document.close();
+ }catch(error){alert(error.message)}
+}
 async function reviewProduction(pid){try{await C().refresh();openProduction('','',pid)}catch(error){alert(error.message)}}
 
 async function openRegister(pid){
@@ -181,6 +192,6 @@ function openKitchenSection(value){
   if(value==='productions') return renderProductions();
   if(value==='forecast') return renderForecast();
 }
-window.ProductionNeeds={openRegister,reviewProduction,openKitchenSection,renderKitchen,renderCostSheets,renderProductions,openProduction,renderForecast,closeForecast,printProduction:x=>{const r=find(x);if(r)printDoc(r)},printLabel:x=>{const r=find(x);if(r)printDoc(r,true)}};
+window.ProductionNeeds={printSelectedProductions,openRegister,reviewProduction,openKitchenSection,renderKitchen,renderCostSheets,renderProductions,openProduction,renderForecast,closeForecast,printProduction:x=>{const r=find(x);if(r)printDoc(r)},printLabel:x=>{const r=find(x);if(r)printDoc(r,true)}};
 })();
 
