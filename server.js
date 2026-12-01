@@ -1305,13 +1305,13 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/control-state' && req.method === 'GET') {
       if (!requireAdmin(req, res)) return;
-      return send(res, 200, readData().controlNormatiu || { empresa: {}, records: {} });
+      return send(res, 200, purchaseReview.receptionView(readContextData(readData(),requestContext(req))));
     }
 
     if (pathname === '/api/control-state' && req.method === 'POST') {
       if (!requireAdmin(req, res)) return;
       const control = await bodyJson(req);
-      await mutateData(data => { data.controlNormatiu = control; });
+      await mutateData(data => { data.controlNormatiu = control; },requestContext(req));
       return send(res, 200, { ok: true });
     }
 

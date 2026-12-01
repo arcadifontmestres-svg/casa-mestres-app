@@ -28,5 +28,8 @@ assert.match(labels,/Envàs 40 \/ 40/);assert.match(labels,/0,5 L/);assert.match
 assert.match(labels,/Congelat/);assert.match(labels,/3 mesos/);
 assert.doesNotMatch(labels,/<script>|onload=/);
 const sheet=F.documentHTML(record);assert.match(sheet,/Ossos/);assert.match(sheet,/20 kg/);assert.match(sheet,/20 L/);
+for(const label of ['REGISTRE DE PRODUCCIÓ','Q. prevista','Q. real','Lot MP','Hora inici','Rendiment real','VERIFICACIÓ I ARXIU'])assert.ok(sheet.includes(label));
+const completed=F.documentHTML({...record,execution:{ingredients:[{actualQty:'19',lot:'MP-123'}],actualYield:'18',incident:'<prova>',verifiedBy:'Cuina'}});
+assert.match(completed,/MP-123/);assert.match(completed,/&lt;prova&gt;/);assert.match(completed,/20 kg/);
 assert.throws(()=>F.documentHTML({...record,packQty:null},true),/envàs/);
 console.log('Production formats: packaging, partial bags, units, reference yield and printable content OK');
