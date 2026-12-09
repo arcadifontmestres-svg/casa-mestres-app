@@ -72,14 +72,14 @@ function renderLabelCentre(){
   const option=(value,label,selected)=>`<option value="${esc(value)}"${value===selected?' selected':''}>${esc(label)}</option>`;
   const fieldLabel=(label,id,content)=>`<div><label for="${id}">${label}</label>${content}</div>`;
   const numField=(id,value,min,max,step=1)=>`<input id="${id}" type="number" value="${esc(value)}" min="${min}" max="${max}" step="${step}">`;
-  view.innerHTML=`<div class="notice"><b>Central d'etiquetes</b> · Selecciona els lots i imprimeix-los junts. Les dades de producció i traçabilitat no es modifiquen.</div>
+  view.innerHTML=`<div class="notice"><b>Central d'etiquetes</b> · Selecciona els lots i imprimeix-los junts. Pots completar la vida útil per a aquesta impressió sense modificar la producció ni la traçabilitat.</div>
   <div class="panel"><div class="toolbar"><button class="btn" id="lcProd">Produccions</button><button class="btn secondary" id="lcManual">Text manual</button></div>
   <div id="lcProduction"><div class="grid">${fieldLabel('Estat','lcStatus','<select id="lcStatus"><option value="planned">Programades</option><option value="actual">Amb registre real / realitzades</option><option value="all">Totes</option></select>')}${fieldLabel('Cerca per nom o lot','lcSearch','<input id="lcSearch" type="search" placeholder="Nom o lot">')}</div>
-  <div class="tableWrap"><table><thead><tr><th><input id="lcAll" type="checkbox" aria-label="Seleccionar totes"></th><th>Producció / lot</th><th>Data</th><th>Etiquetes suggerides</th><th>Nombre d’etiquetes</th></tr></thead><tbody id="lcRows"></tbody></table></div></div>
+  <div class="tableWrap"><table><thead><tr><th><input id="lcAll" type="checkbox" aria-label="Seleccionar totes"></th><th>Producció / lot</th><th>Data</th><th>Vida útil</th><th>Etiquetes suggerides</th><th>Nombre d’etiquetes</th></tr></thead><tbody id="lcRows"></tbody></table></div></div>
   <div id="lcManualArea" hidden><div class="grid">${fieldLabel('Títol','lcTextTitle','<input id="lcTextTitle" maxlength="160" placeholder="Nom o títol">')}${fieldLabel('Nombre d’etiquetes','lcManualCount',numField('lcManualCount',1,1,1000))}</div>${fieldLabel('Text lliure','lcText','<textarea id="lcText" rows="5" maxlength="1200" placeholder="Escriu el contingut de l’etiqueta"></textarea>')}<p class="muted">Les etiquetes manuals no generen ni substitueixen registres APPCC.</p></div></div>
   <div class="panel"><h3>Format i impressió</h3><div class="grid"><div><label for="lcProfiles">Plantilles desades</label><select id="lcProfiles"><option value="">Selecciona una plantilla</option></select></div><div><label for="lcProfileName">Nom de plantilla</label><input id="lcProfileName" maxlength="60" placeholder="Ex. Etibox cuina"></div></div><div class="toolbar"><button class="btn secondary" id="lcProfileSave">Desar plantilla</button><button class="btn secondary" id="lcProfileDelete">Eliminar plantilla</button></div><div class="grid">${fieldLabel('Format','lcFormat',`<select id="lcFormat">${formats.map(([v,l])=>option(v,l,initial.format)).join('')}</select>`)}${fieldLabel('Impressora de referència','lcPrinter',`<input id="lcPrinter" maxlength="120" value="${esc(initial.printer)}" placeholder="Nom opcional">`)}${fieldLabel('Amplada (mm)','lcWidth',numField('lcWidth',initial.width,20,210,.5))}${fieldLabel('Alçada (mm)','lcHeight',numField('lcHeight',initial.height,15,297,.5))}${fieldLabel('Tipografia','lcFont',`<select id="lcFont">${fonts.map(v=>option(v,v,initial.font)).join('')}</select>`)}${fieldLabel('Mida (pt)','lcSize',numField('lcSize',initial.size,6,36,.5))}${fieldLabel('Alineació','lcAlign',`<select id="lcAlign">${[['left','Esquerra'],['center','Centre'],['right','Dreta']].map(([v,l])=>option(v,l,initial.align)).join('')}</select>`)}${fieldLabel('Desplaçament horitzontal (mm)','lcX',numField('lcX',initial.offsetX,0,200,.5))}${fieldLabel('Desplaçament vertical (mm)','lcY',numField('lcY',initial.offsetY,0,280,.5))}<div><label><input id="lcBold" type="checkbox"${initial.bold?' checked':''}> Títol en negreta</label></div></div><p class="muted">La impressora real se selecciona al diàleg del sistema. El perfil es desa en aquest navegador i centre.</p><div class="toolbar"><button class="btn secondary" id="lcSave">Desar configuració</button><button class="btn secondary" id="lcReset">Restablir Etibox</button></div></div>
   <div class="panel"><h3>Vista prèvia</h3><p id="lcTotal"></p><div id="lcPreview" style="overflow:auto;padding:8px;background:#eee"></div><p id="lcError" class="errBox" hidden></p><button class="btn" id="lcPrint">Preparar impressió conjunta</button></div>`;
-  let mode='production',selected=new Map(),records=[],generation=0;
+  let mode='production',selected=new Map(),lifeEdits=new Map(),records=[],generation=0;
   const F=window.ProductionFormat;
   const actual=r=>Boolean(r.execution?.date)||['Realitzada','Completada','Finalitzada'].includes(r.status);
   const fmt=v=>Number(v).toLocaleString('ca-ES',{maximumFractionDigits:6});
@@ -99,12 +99,13 @@ function renderLabelCentre(){
   function rows(){
     const list=visible();$('lcRows').innerHTML=list.map((r)=>{
       let count=0,error='';try{count=packsFor(r).length}catch(e){error=e.message}
-      const i=records.indexOf(r);
-      return `<tr><td><input data-lc-check="${i}" type="checkbox"${selected.has(r.id)?' checked':''}${error?' disabled':''} aria-label="Seleccionar ${esc(r.item)}"></td><td><b>${esc(r.item||r.itemName||'')}</b><br>${esc(r.lot||'Sense lot')} · ${esc(r.status||'')}</td><td>${esc(date(r.execution?.date||r.date))}</td><td>${error?esc(error):count}</td><td><input data-lc-count="${i}" aria-label="Nombre d’etiquetes" type="number" min="1" max="1000" value="${selected.get(r.id)||count}"${error?' disabled':''}></td></tr>`;
-    }).join('')||'<tr><td colspan="5">No hi ha produccions en aquest filtre.</td></tr>';
+      const i=records.indexOf(r),resolved=F.labelRecord(r,data);
+      return `<tr><td><input data-lc-check="${i}" type="checkbox"${selected.has(r.id)?' checked':''}${error?' disabled':''} aria-label="Seleccionar ${esc(r.item)}"></td><td><b>${esc(r.item||r.itemName||'')}</b><br>${esc(r.lot||'Sense lot')} · ${esc(r.status||'')}</td><td>${esc(date(r.execution?.date||r.date))}</td><td><input data-lc-life="${i}" aria-label="Vida útil" maxlength="80" placeholder="Ex. 3 mesos" value="${esc(lifeEdits.has(r.id)?lifeEdits.get(r.id):resolved.life||'')}"></td><td>${error?esc(error):count}</td><td><input data-lc-count="${i}" aria-label="Nombre d’etiquetes" type="number" min="1" max="1000" value="${selected.get(r.id)||count}"${error?' disabled':''}></td></tr>`;
+    }).join('')||'<tr><td colspan="6">No hi ha produccions en aquest filtre.</td></tr>';
     const checks=[...view.querySelectorAll('[data-lc-check]:not(:disabled)')];$('lcAll').checked=checks.length>0&&checks.every(c=>c.checked);
     $('lcAll').indeterminate=checks.some(c=>c.checked)&&!$('lcAll').checked;
     checks.forEach(c=>c.onchange=()=>{const r=records[Number(c.dataset.lcCheck)],inp=view.querySelector(`[data-lc-count="${c.dataset.lcCheck}"]`);if(c.checked)selected.set(r.id,inp.value);else selected.delete(r.id);update()});
+    view.querySelectorAll('[data-lc-life]').forEach(c=>c.oninput=()=>{const r=records[Number(c.dataset.lcLife)];lifeEdits.set(r.id,c.value);update()});
     view.querySelectorAll('[data-lc-count]').forEach(c=>c.oninput=()=>{const r=records[Number(c.dataset.lcCount)];if(selected.has(r.id))selected.set(r.id,c.value);update()});
     update();
   }
@@ -118,9 +119,10 @@ function renderLabelCentre(){
     const result=[];
     for(const [id,copies] of selected){
       const original=source.find(x=>x.id===id);if(!original)throw Error('La producció seleccionada ja no existeix.');
-      const r=F.labelRecord(original,data);
+      const r=F.labelRecord(original,data);if(lifeEdits.has(id))r.life=lifeEdits.get(id);
       if(!int(copies,1,1000))throw Error('Indica entre 1 i 1.000 etiquetes.');
       const p=packsFor(r),d=r.execution?.date||(actual(r)?null:r.date),limit=F.expiryDate(d,r.life);
+      if(d&&String(r.life||'').trim()&&!limit)throw Error('Vida útil no reconeguda: '+(r.item||r.itemName)+'. Exemple: 3 mesos o 90 dies.');
       for(let i=0;i<Number(copies);i++){const q=p.length===Number(copies)?p[i]:null;
         if(result.length>=1000)throw Error('Màxim 1.000 etiquetes per impressió.');
         result.push({title:r.item||r.itemName,lines:['Lot: '+(r.lot||'Pendent'),(actual(r)?'Producció: ':'Data prevista: ')+date(d),'Data límit'+(actual(r)?'':' prevista')+': '+date(limit),q==null?'Envàs: '+(r.packText||'________'):('Contingut previst: '+fmt(q)+' '+(r.unit||'')),'Conservació: '+(r.conservation||'No informada')]});
@@ -179,11 +181,11 @@ function renderLabelCentre(){
     if(!canViewFeature('labels')||ctx!==JSON.stringify(contextValues())||view.dataset.labelSession!==token)return alert('El context o el permís ha canviat.');
     const w=window.open('','_blank');if(!w)return alert('Permet les finestres emergents per imprimir.');
     try{
-      const a=settings(),before=JSON.stringify([...selected]);let initialLabels=labels();
+      const a=settings(),before=JSON.stringify([...selected]),beforeLife=JSON.stringify([...lifeEdits]);let initialLabels=labels();
       if(mode==='production'){
         const snapshot=JSON.stringify(records.filter(r=>selected.has(r.id)));
         await refreshKitchenState();
-        if(ctx!==JSON.stringify(contextValues())||active!=='labels'||view.dataset.labelSession!==token||!canViewFeature('labels')||before!==JSON.stringify([...selected])||mode!=='production')throw Error('Ha canviat la selecció. Torna a preparar la impressió.');
+        if(ctx!==JSON.stringify(contextValues())||active!=='labels'||view.dataset.labelSession!==token||!canViewFeature('labels')||before!==JSON.stringify([...selected])||beforeLife!==JSON.stringify([...lifeEdits])||mode!=='production')throw Error('Ha canviat la selecció. Torna a preparar la impressió.');
         const fresh=data.productionRecords||[];
         if(snapshot!==JSON.stringify(fresh.filter(r=>selected.has(r.id)).sort((x,y)=>records.findIndex(r=>r.id===x.id)-records.findIndex(r=>r.id===y.id))))throw Error('Han canviat les produccions. Torna a obrir Etiquetes.');
         initialLabels=labels(fresh);
