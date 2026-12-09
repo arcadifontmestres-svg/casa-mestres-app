@@ -71,4 +71,13 @@ assert.equal(F.labelRecord({...incompleteLot,life:'7 dies'},masters).life,'7 die
 assert.equal(F.labelRecord({...incompleteLot,companyId:'c2'},masters).life,'');
 assert.match(F.documentHTML(enriched,true),/09\/03\/2027/);
 assert.match(F.documentHTML(enriched,true),/Buit \/ congelat/);
-assert.equal(F.labelRecord({...incompleteLot,recipeType:'dish'}, {dishes:[{id:'ba1',life:'2 dies'}]}).life,'2 dies');
+assert.equal(F.labelRecord({...incompleteLot,recipeType:'dish'}, {dishes:[{id:'ba1',companyId:'c1',life:'2 dies'}]}).life,'2 dies');
+
+const nameMaster={bases:[{id:'new-id',companyId:'c1',code:'BA005',name:'Marca arròs peix',life:'3 mesos',conservation:'Buit / congelat'}]};
+assert.equal(F.labelRecord({...incompleteLot,itemId:'old-id',recipeCode:'BA005'},nameMaster).life,'3 mesos');
+assert.equal(F.labelRecord({...incompleteLot,itemId:'old-id',recipeCode:''},nameMaster).life,'3 mesos');
+assert.equal(F.labelRecord({...incompleteLot,itemId:'old-id',recipeCode:''},{bases:[...nameMaster.bases,{...nameMaster.bases[0],id:'duplicate'}]}).life,'');
+assert.equal(F.labelRecord({...incompleteLot,itemId:'old-id',recipeCode:'BA005',companyId:'c2'},nameMaster).life,'');
+assert.match(F.documentHTML(F.labelRecord({...incompleteLot,itemId:'old-id'},nameMaster),true),/09\/03\/2027/);
+assert.equal(F.labelRecord({...incompleteLot,companyId:undefined,itemId:'old-id'},{bases:[{...nameMaster.bases[0],companyId:undefined}]}).life,'3 mesos');
+assert.equal(F.labelRecord({...incompleteLot,itemId:'old-id'},{bases:[{...nameMaster.bases[0],companyId:undefined}]}).life,'');
