@@ -117,7 +117,8 @@ function renderLabelCentre(){
     }
     const result=[];
     for(const [id,copies] of selected){
-      const r=source.find(x=>x.id===id);if(!r)throw Error('La producció seleccionada ja no existeix.');
+      const original=source.find(x=>x.id===id);if(!original)throw Error('La producció seleccionada ja no existeix.');
+      const r=F.labelRecord(original,data);
       if(!int(copies,1,1000))throw Error('Indica entre 1 i 1.000 etiquetes.');
       const p=packsFor(r),d=r.execution?.date||(actual(r)?null:r.date),limit=F.expiryDate(d,r.life);
       for(let i=0;i<Number(copies);i++){const q=p.length===Number(copies)?p[i]:null;
@@ -178,13 +179,14 @@ function renderLabelCentre(){
     if(!canViewFeature('labels')||ctx!==JSON.stringify(contextValues())||view.dataset.labelSession!==token)return alert('El context o el permís ha canviat.');
     const w=window.open('','_blank');if(!w)return alert('Permet les finestres emergents per imprimir.');
     try{
-      const a=settings(),before=JSON.stringify([...selected]),initialLabels=labels();
+      const a=settings(),before=JSON.stringify([...selected]);let initialLabels=labels();
       if(mode==='production'){
         const snapshot=JSON.stringify(records.filter(r=>selected.has(r.id)));
         await refreshKitchenState();
         if(ctx!==JSON.stringify(contextValues())||active!=='labels'||view.dataset.labelSession!==token||!canViewFeature('labels')||before!==JSON.stringify([...selected])||mode!=='production')throw Error('Ha canviat la selecció. Torna a preparar la impressió.');
         const fresh=data.productionRecords||[];
         if(snapshot!==JSON.stringify(fresh.filter(r=>selected.has(r.id)).sort((x,y)=>records.findIndex(r=>r.id===x.id)-records.findIndex(r=>r.id===y.id))))throw Error('Han canviat les produccions. Torna a obrir Etiquetes.');
+        initialLabels=labels(fresh);
       }
       const ls=initialLabels,etibox=a.format==='etibox',page=etibox?'A4 portrait':`${a.width}mm ${a.height}mm`;
       const sections=etibox?Array.from({length:Math.ceil(ls.length/24)},(_,i)=>`<div class="lc-sheet">${ls.slice(i*24,i*24+24).map(l=>labelHTML(l,a)).join('')}</div>`).join(''):ls.map(l=>`<div class="lc-sheet">${labelHTML(l,a)}</div>`).join('');
