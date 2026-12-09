@@ -65,9 +65,16 @@
  }
  function labelRecord(record,state={}){
   const r={...record};
-  if(!r.itemId)return r;
-  const collection=r.recipeType==='dish'?state.dishes:r.recipeType==='base'?state.bases:null;
-  const recipe=(collection||[]).find(x=>x.id===r.itemId&&(!x.companyId||!r.companyId||x.companyId===r.companyId));
+  const collection=r.recipeType==='dish'?(state.dishes||[]):r.recipeType==='base'?(state.bases||[]):[...(state.bases||[]),...(state.dishes||[])];
+  const company=x=>x.companyId||'company_casa_mestres';
+  const candidates=collection.filter(x=>company(x)===company(r)&&(!x.centreId||x.scope==='COMPANY'||x.scope==='CORPORATE'||x.centreId===r.centreId));
+  const norm=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLowerCase();
+  const unique=items=>items.length===1?items[0]:null;
+  const byId=r.itemId?candidates.filter(x=>x.id===r.itemId):[];
+  const byCode=norm(r.recipeCode)?candidates.filter(x=>norm(x.code)===norm(r.recipeCode)):[];
+  const name=norm(r.item||r.itemName);
+  const byName=name?candidates.filter(x=>norm(x.name)===name):[];
+  const recipe=byId.length?unique(byId):byCode.length?unique(byCode):unique(byName);
   if(!recipe)return r;
   for(const key of ['life','conservation','packText']){
    if(!String(r[key]??'').trim()&&String(recipe[key]??'').trim())r[key]=recipe[key];
