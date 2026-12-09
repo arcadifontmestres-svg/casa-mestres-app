@@ -139,13 +139,21 @@ async function closeForecast(){
  finally{consolidating=false}
 }
 
-function printDoc(r,label=false){
-
+async function printDoc(r,label=false){
+ const w=window.open('','_blank');
+ if(!w)return alert('El navegador ha bloquejat la vista prèvia. Permet les finestres emergents per a aquesta aplicació.');
  try{
-  const html=window.ProductionFormat.documentHTML(r,label),w=window.open('','_blank');
-  if(!w)return alert('El navegador ha bloquejat la vista prèvia. Permet les finestres emergents per a aquesta aplicació.');
+  if(label){
+   const context=JSON.stringify(ctx());
+   await C().refresh();
+   if(context!==JSON.stringify(ctx()))throw Error('El centre ha canviat. Torna a obrir les etiquetes.');
+   const current=find(r.id);
+   if(!current)throw Error('La producció ja no està disponible.');
+   r=window.ProductionFormat.labelRecord(current,S());
+  }
+  const html=window.ProductionFormat.documentHTML(r,label);
   w.document.open();w.document.write(html);w.document.close();
- }catch(error){alert(error.message)}
+ }catch(error){w.close();alert(error.message)}
 }
 function printSelectedProductions(ids){
  try{
