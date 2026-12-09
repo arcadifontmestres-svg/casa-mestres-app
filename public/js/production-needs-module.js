@@ -150,6 +150,14 @@ async function printDoc(r,label=false){
    const current=find(r.id);
    if(!current)throw Error('La producció ja no està disponible.');
    r=window.ProductionFormat.labelRecord(current,S());
+   const actual=Boolean(r.execution?.date)||['Realitzada','Completada','Finalitzada'].includes(r.status);
+   const date=r.execution?.date||(actual?null:r.date);
+   if(date&&!window.ProductionFormat.expiryDate(date,r.life)){
+    const value=window.prompt('Vida útil del lot '+(r.lot||'')+' (ex. 3 mesos o 90 dies). Deixa-ho buit si encara no està definida.',r.life||'');
+    if(value===null){w.close();return;}
+    if(value.trim()&&!window.ProductionFormat.expiryDate(date,value)){w.close();return alert('Vida útil no reconeguda. Escriu, per exemple, 3 mesos o 90 dies.');}
+    r={...r,life:value.trim()};
+   }
   }
   const html=window.ProductionFormat.documentHTML(r,label);
   w.document.open();w.document.write(html);w.document.close();
