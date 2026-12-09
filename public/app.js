@@ -5,14 +5,15 @@ const menu=[
  ['BACK OFFICE','home','⌂ Inici'],['CONFIGURACIÓ','company','Empresa, logotip i GPS'],['','documents','Cartes, menús i pressupostos'],['','backup','Còpies de seguretat'],
  ['MAGATZEM','suppliers','Proveïdors'],['','products','Productes / Magatzem'],['','ocr','OCR · Crear productes'],
  ['CUINA','kitchen','Cuina · plats, bases i produccions'],['','dishes','Consulta de plats'],['','bases','Consulta de bases'],
+ ['ETIQUETES','labels','Central d’etiquetes'],
  ['CONTROL DE QUALITAT','control','Control Normatiu'],
  ['RESERVES','reservations','Gestió de reserves'],
  ['RRHH','employees','Empleats'],['','schedules','Horaris'],['','punches','Registre GPS de fitxatges'],
  ['DIRECCIÓ','permissions','Matriu de permisos']
 ];
 const FEATURE_PERMISSION_MAP={
-  tpv:'Sala / TPV',saleItems:'Inventari',home:null,company:null,documents:'Documents',backup:'Còpies de seguretat',suppliers:'Inventari',products:'Inventari',ocr:'Inventari',bases:'Cuina',dishes:'Cuina',kitchen:'Cuina',control:'APPCC',reservations:'Reserves',employees:'RRHH',schedules:'Horaris',punches:'Fitxatges GPS',permissions:'Direcció'};
-const titles={kitchen:['Cuina','Plats, bases, escandalls, produccions, mise en place i previsió de productes'],tpv:['TPV Grup Tràfec','Sala, caixa i menús diaris de Sarriera'],saleItems:['Begudes / articles de venda','Formats i preus importats d’Ágora, editables a Casa Mestres'],home:['Inici','Estructura única i sense funcions duplicades'],company:['Configuració','Empresa, logotip, dades i zona GPS'],documents:['Documents comercials','Cartes, menús, pressupostos i propostes de grup'],backup:['Còpies de seguretat','Descarregar o restaurar tota l’app'],suppliers:['Proveïdors','Dades bàsiques dels proveïdors'],products:['Productes / Magatzem','Codi, nom, preu, unitat i família'],ocr:['OCR','Llegir i crear productes directament'],bases:['Bases de cuina','Bases amb ingredients, cost i procés'],dishes:['Fitxes de plats','La fitxa incorpora l’escandall'],control:['Control de Qualitat','Eina completa de Control Normatiu'],employees:['Empleats','Personal actiu'],schedules:['Horaris','Planificació de torns'],punches:['Fitxatges GPS','Entrada, pausa, retorn i sortida'],reservations:['Gestió de reserves','Calendari, clients, menús, fiances i estat de pagament'],permissions:['Matriu de permisos','Direcció · empresa, centre, empleat, nivell i historial']};
+  tpv:'Sala / TPV',saleItems:'Inventari',home:null,company:null,documents:'Documents',backup:'Còpies de seguretat',suppliers:'Inventari',products:'Inventari',ocr:'Inventari',bases:'Cuina',dishes:'Cuina',kitchen:'Cuina',labels:'Cuina',control:'APPCC',reservations:'Reserves',employees:'RRHH',schedules:'Horaris',punches:'Fitxatges GPS',permissions:'Direcció'};
+const titles={labels:['Etiquetes','Produccions, impressió conjunta, editor manual i configuració'],kitchen:['Cuina','Plats, bases, escandalls, produccions, mise en place i previsió de productes'],tpv:['TPV Grup Tràfec','Sala, caixa i menús diaris de Sarriera'],saleItems:['Begudes / articles de venda','Formats i preus importats d’Ágora, editables a Casa Mestres'],home:['Inici','Estructura única i sense funcions duplicades'],company:['Configuració','Empresa, logotip, dades i zona GPS'],documents:['Documents comercials','Cartes, menús, pressupostos i propostes de grup'],backup:['Còpies de seguretat','Descarregar o restaurar tota l’app'],suppliers:['Proveïdors','Dades bàsiques dels proveïdors'],products:['Productes / Magatzem','Codi, nom, preu, unitat i família'],ocr:['OCR','Llegir i crear productes directament'],bases:['Bases de cuina','Bases amb ingredients, cost i procés'],dishes:['Fitxes de plats','La fitxa incorpora l’escandall'],control:['Control de Qualitat','Eina completa de Control Normatiu'],employees:['Empleats','Personal actiu'],schedules:['Horaris','Planificació de torns'],punches:['Fitxatges GPS','Entrada, pausa, retorn i sortida'],reservations:['Gestió de reserves','Calendari, clients, menús, fiances i estat de pagament'],permissions:['Matriu de permisos','Direcció · empresa, centre, empleat, nivell i historial']};
 function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
 function uid(prefix){return prefix+'_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7)}
 function money(n){return (Number(n)||0).toFixed(2).replace('.',',')+' €'}
@@ -57,6 +58,139 @@ window.ArcadiCore={getData:()=>data,esc,n,uid,contextValues,openModal,closeModal
   }finally{kitchenSaving=false}
  }
 };
+function renderLabelCentre(){
+  const view=$('view'), ctx=JSON.stringify(contextValues()), storage='arcadi_labels_v1:'+ctx;
+  if(!contextValues().centreId){view.innerHTML='<div class="notice">Selecciona un centre de treball abans d’imprimir etiquetes.</div>';return;}
+  const defaults={format:'etibox',width:70,height:35,font:'Arial',size:7.5,bold:true,align:'left',printer:'',offsetX:18,offsetY:12};
+  let saved={};try{saved=JSON.parse(localStorage.getItem(storage)||'{}')||{}}catch{}
+  const initial={...defaults,...saved};
+  const fonts=['Arial','Verdana','Georgia','Courier New','Tahoma'];
+  const formats=[['etibox','Etibox 119750 · A4, 24 × 70 × 35 mm'],['roll','Rotlle / una etiqueta per pàgina']];
+  const option=(value,label,selected)=>`<option value="${esc(value)}"${value===selected?' selected':''}>${esc(label)}</option>`;
+  const fieldLabel=(label,id,content)=>`<div><label for="${id}">${label}</label>${content}</div>`;
+  const numField=(id,value,min,max,step=1)=>`<input id="${id}" type="number" value="${esc(value)}" min="${min}" max="${max}" step="${step}">`;
+  view.innerHTML=`<div class="notice"><b>Central d'etiquetes</b> · Selecciona els lots i imprimeix-los junts. Les dades de producció i traçabilitat no es modifiquen.</div>
+  <div class="panel"><div class="toolbar"><button class="btn" id="lcProd">Produccions</button><button class="btn secondary" id="lcManual">Text manual</button></div>
+  <div id="lcProduction"><div class="grid">${fieldLabel('Estat','lcStatus','<select id="lcStatus"><option value="planned">Programades</option><option value="actual">Amb registre real / realitzades</option><option value="all">Totes</option></select>')}${fieldLabel('Cerca per nom o lot','lcSearch','<input id="lcSearch" type="search" placeholder="Nom o lot">')}</div>
+  <div class="tableWrap"><table><thead><tr><th><input id="lcAll" type="checkbox" aria-label="Seleccionar totes"></th><th>Producció / lot</th><th>Data</th><th>Envasos previstos o reals</th><th>Còpies per envàs</th></tr></thead><tbody id="lcRows"></tbody></table></div></div>
+  <div id="lcManualArea" hidden><div class="grid">${fieldLabel('Títol','lcTextTitle','<input id="lcTextTitle" maxlength="160" placeholder="Nom o títol">')}${fieldLabel('Nombre d’etiquetes','lcManualCount',numField('lcManualCount',1,1,1000))}</div>${fieldLabel('Text lliure','lcText','<textarea id="lcText" rows="5" maxlength="1200" placeholder="Escriu el contingut de l’etiqueta"></textarea>')}<p class="muted">Les etiquetes manuals no generen ni substitueixen registres APPCC.</p></div></div>
+  <div class="panel"><h3>Format i impressió</h3><div class="grid">${fieldLabel('Format','lcFormat',`<select id="lcFormat">${formats.map(([v,l])=>option(v,l,initial.format)).join('')}</select>`)}${fieldLabel('Impressora de referència','lcPrinter',`<input id="lcPrinter" maxlength="120" value="${esc(initial.printer)}" placeholder="Nom opcional">`)}${fieldLabel('Amplada (mm)','lcWidth',numField('lcWidth',initial.width,20,210,.5))}${fieldLabel('Alçada (mm)','lcHeight',numField('lcHeight',initial.height,15,297,.5))}${fieldLabel('Tipografia','lcFont',`<select id="lcFont">${fonts.map(v=>option(v,v,initial.font)).join('')}</select>`)}${fieldLabel('Mida (pt)','lcSize',numField('lcSize',initial.size,6,36,.5))}${fieldLabel('Alineació','lcAlign',`<select id="lcAlign">${[['left','Esquerra'],['center','Centre'],['right','Dreta']].map(([v,l])=>option(v,l,initial.align)).join('')}</select>`)}${fieldLabel('Desplaçament horitzontal (mm)','lcX',numField('lcX',initial.offsetX,0,200,.5))}${fieldLabel('Desplaçament vertical (mm)','lcY',numField('lcY',initial.offsetY,0,280,.5))}<div><label><input id="lcBold" type="checkbox"${initial.bold?' checked':''}> Títol en negreta</label></div></div><p class="muted">La impressora real se selecciona al diàleg del sistema. El perfil es desa en aquest navegador i centre.</p><div class="toolbar"><button class="btn secondary" id="lcSave">Desar configuració</button><button class="btn secondary" id="lcReset">Restablir Etibox</button></div></div>
+  <div class="panel"><h3>Vista prèvia</h3><p id="lcTotal"></p><div id="lcPreview" style="overflow:auto;padding:8px;background:#eee"></div><p id="lcError" class="errBox" hidden></p><button class="btn" id="lcPrint">Preparar impressió conjunta</button></div>`;
+  let mode='production',selected=new Map(),records=[],generation=0;
+  const F=window.ProductionFormat;
+  const actual=r=>Boolean(r.execution?.date)||['Realitzada','Completada','Finalitzada'].includes(r.status);
+  const fmt=v=>Number(v).toLocaleString('ca-ES',{maximumFractionDigits:6});
+  const date=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?v.split('-').reverse().join('/'):'Pendent';
+  const int=(v,min,max)=>Number.isInteger(Number(v))&&Number(v)>=min&&Number(v)<=max;
+  function packsFor(r){
+    if(!(r.ingredients||[]).length)throw Error('Fitxa sense ingredients: '+(r.item||r.lot));
+    if(!r.lot)throw Error('Lot pendent: '+r.item);
+    const a=r.execution||{},hasActual=actual(r);
+    const q=hasActual&&a.actualYield!==''&&a.actualYield!=null?Number(a.actualYield):Number(r.quantity);
+    if(!(Number(r.packQty)>0))throw Error('Envasat pendent: '+r.item);
+    const packs=F.packs(q,r.packQty);
+    if(hasActual&&a.packCount!==''&&a.packCount!=null&&Number(a.packCount)!==packs.length)throw Error('Nombre d’envasos reals incompatible amb la fitxa: '+r.item);
+    if(hasActual&&(!(Number(a.actualYield)>0)||!a.date))throw Error('Completa data i rendiment real: '+r.item);
+    return packs;
+  }
+  function settings(){
+    const a={format:$('lcFormat').value,width:Number($('lcWidth').value),height:Number($('lcHeight').value),font:$('lcFont').value,size:Number($('lcSize').value),bold:$('lcBold').checked,align:$('lcAlign').value,printer:$('lcPrinter').value.trim(),offsetX:Number($('lcX').value),offsetY:Number($('lcY').value)};
+    if(a.format==='etibox'){a.width=70;a.height=35;}
+    if(!formats.some(x=>x[0]===a.format)||!fonts.includes(a.font)||!['left','center','right'].includes(a.align)||!(a.width>=20&&a.width<=210&&a.height>=15&&a.height<=297&&a.size>=6&&a.size<=36&&a.offsetX>=0&&a.offsetX<=a.width-5&&a.offsetY>=0&&a.offsetY<=a.height-5))throw Error('Revisa les dimensions, els marges i la mida de lletra.');
+    return a;
+  }
+  function visible(){
+    const filter=$('lcStatus').value,q=norm($('lcSearch').value);
+    return records.filter(r=>(filter==='all'||(filter==='actual'?actual(r):r.status==='Programada'&&!actual(r)))&&(!q||norm((r.item||'')+' '+(r.lot||'')).includes(q)));
+  }
+  function rows(){
+    const list=visible();$('lcRows').innerHTML=list.map((r)=>{
+      let count=0,error='';try{count=packsFor(r).length}catch(e){error=e.message}
+      const i=records.indexOf(r);
+      return `<tr><td><input data-lc-check="${i}" type="checkbox"${selected.has(r.id)?' checked':''}${error?' disabled':''} aria-label="Seleccionar ${esc(r.item)}"></td><td><b>${esc(r.item||r.itemName||'')}</b><br>${esc(r.lot||'Sense lot')} · ${esc(r.status||'')}</td><td>${esc(date(r.execution?.date||r.date))}</td><td>${error?esc(error):count}</td><td><input data-lc-count="${i}" aria-label="Còpies per envàs" type="number" min="1" max="30" value="${selected.get(r.id)||1}"${error?' disabled':''}></td></tr>`;
+    }).join('')||'<tr><td colspan="5">No hi ha produccions en aquest filtre.</td></tr>';
+    const checks=[...view.querySelectorAll('[data-lc-check]:not(:disabled)')];$('lcAll').checked=checks.length>0&&checks.every(c=>c.checked);
+    $('lcAll').indeterminate=checks.some(c=>c.checked)&&!$('lcAll').checked;
+    checks.forEach(c=>c.onchange=()=>{const r=records[Number(c.dataset.lcCheck)],inp=view.querySelector(`[data-lc-count="${c.dataset.lcCheck}"]`);if(c.checked)selected.set(r.id,inp.value);else selected.delete(r.id);update()});
+    view.querySelectorAll('[data-lc-count]').forEach(c=>c.oninput=()=>{const r=records[Number(c.dataset.lcCount)];if(selected.has(r.id))selected.set(r.id,c.value);update()});
+    update();
+  }
+  function labels(source=records){
+    if(mode==='manual'){
+      const title=$('lcTextTitle').value.trim(),body=$('lcText').value.trim(),count=$('lcManualCount').value;
+      if(!title&&!body)throw Error('Escriu el text de l’etiqueta.');
+      if(!int(count,1,1000))throw Error('Introdueix entre 1 i 1.000 etiquetes.');
+      return Array.from({length:Number(count)},()=>({title,lines:body.split('\n')}));
+    }
+    const result=[];
+    for(const [id,copies] of selected){
+      const r=source.find(x=>x.id===id);if(!r)throw Error('La producció seleccionada ja no existeix.');
+      if(!int(copies,1,30))throw Error('Indica entre 1 i 30 còpies per envàs.');
+      const p=packsFor(r),d=r.execution?.date||r.date,limit=F.expiryDate(d,r.life);
+      for(const q of p)for(let i=0;i<Number(copies);i++){
+        if(result.length>=1000)throw Error('Màxim 1.000 etiquetes per impressió.');
+        result.push({title:r.item||r.itemName,lines:['Lot: '+r.lot,(actual(r)?'Producció: ':'Data prevista: ')+date(d),'Data límit'+(actual(r)?'':' prevista')+': '+date(limit),'Contingut: '+fmt(q)+' '+(r.unit||''),'Conservació: '+(r.conservation||'No informada')]});
+      }
+    }
+    if(!result.length)throw Error('Selecciona almenys una producció.');
+    return result;
+  }
+  function labelHTML(l,a){
+    return `<section class="lc-label" style="box-sizing:border-box;position:relative;width:${a.width}mm;height:${a.height}mm;overflow:hidden;background:white;color:#111;outline:1px dashed #bbb;outline-offset:-1px"><div class="lc-content" style="position:absolute;box-sizing:border-box;left:${a.offsetX}mm;top:${a.offsetY}mm;width:${a.width-a.offsetX-2}mm;font-family:${esc(a.font)},sans-serif;font-size:${a.size}pt;line-height:1.1;text-align:${a.align};overflow-wrap:anywhere"><div style="font-size:1.2em;font-weight:${a.bold?700:400};margin-bottom:.8mm">${esc(l.title)}</div>${l.lines.map(line=>`<div style="white-space:pre-wrap;margin-bottom:.3mm">${esc(line)}</div>`).join('')}</div></section>`;
+  }
+  function fit(doc){
+    let ok=true;doc.querySelectorAll('.lc-content').forEach(el=>{
+      el.style.transform='none';el.style.transformOrigin='top left';
+      const box=el.parentElement,available=box.clientHeight-el.offsetTop-2*96/25.4;
+      if(available<=0){ok=false;return}
+      const scale=Math.min(1,available/Math.max(1,el.scrollHeight));el.style.transform='scale('+scale+')';
+      if(parseFloat(getComputedStyleSafe(el,'fontSize'))*scale<8)ok=false;
+    });return ok;
+  }
+  function getComputedStyleSafe(el,key){return el.ownerDocument.defaultView.getComputedStyle(el)[key]}
+  function update(){
+    const error=$('lcError');error.hidden=true;$('lcPrint').disabled=true;
+    const checks=[...view.querySelectorAll('[data-lc-check]:not(:disabled)')];$('lcAll').checked=checks.length>0&&checks.every(c=>c.checked);$('lcAll').indeterminate=checks.some(c=>c.checked)&&!$('lcAll').checked;
+    try{const a=settings(),ls=labels();$('lcTotal').textContent=ls.length+' etiquetes'+(a.format==='etibox'?' · '+Math.ceil(ls.length/24)+' fulls A4':'');$('lcPreview').innerHTML=labelHTML(ls[0],a);if(!fit($('lcPreview')))throw Error('La vista prèvia queda massa petita. Ajusta la mida o els marges.');$('lcPrint').disabled=false}
+    catch(e){$('lcTotal').textContent='';$('lcPreview').innerHTML='';error.textContent=e.message;error.hidden=false}
+  }
+  function chooseFormat(reset=false){
+    const fixed=$('lcFormat').value==='etibox';
+    $('lcWidth').disabled=fixed;$('lcHeight').disabled=fixed;
+    if(fixed){$('lcWidth').value=70;$('lcHeight').value=35}
+    if(reset){$('lcX').value=fixed?18:2;$('lcY').value=fixed?12:2}
+    update();
+  }
+  $('lcFormat').onchange=()=>chooseFormat(true);
+  for(const id of ['lcWidth','lcHeight','lcFont','lcSize','lcAlign','lcBold','lcX','lcY','lcTextTitle','lcText','lcManualCount'])$(id).oninput=update;
+  $('lcStatus').onchange=rows;$('lcSearch').oninput=rows;
+  $('lcAll').onchange=()=>{view.querySelectorAll('[data-lc-check]:not(:disabled)').forEach(c=>{const r=records[Number(c.dataset.lcCheck)],inp=view.querySelector(`[data-lc-count="${c.dataset.lcCheck}"]`);c.checked=$('lcAll').checked;if(c.checked)selected.set(r.id,inp.value);else selected.delete(r.id)});update()};
+  function switchMode(next){mode=next;$('lcProduction').hidden=next!=='production';$('lcManualArea').hidden=next!=='manual';$('lcProd').className=next==='production'?'btn':'btn secondary';$('lcManual').className=next==='manual'?'btn':'btn secondary';update()}
+  $('lcProd').onclick=()=>switchMode('production');$('lcManual').onclick=()=>switchMode('manual');
+  $('lcSave').onclick=()=>{try{localStorage.setItem(storage,JSON.stringify(settings()));alert('Configuració desada en aquest dispositiu.')}catch(e){alert(e.message)}};
+  $('lcReset').onclick=()=>{$('lcFormat').value='etibox';$('lcFont').value='Arial';$('lcSize').value=7.5;$('lcBold').checked=true;$('lcAlign').value='left';chooseFormat(true)};
+  $('lcPrint').onclick=async()=>{
+    const w=window.open('','_blank');if(!w)return alert('Permet les finestres emergents per imprimir.');
+    try{
+      const a=settings(),before=JSON.stringify([...selected]),initialLabels=labels();
+      if(mode==='production'){
+        const snapshot=JSON.stringify(records.filter(r=>selected.has(r.id)));
+        await refreshKitchenState();
+        if(ctx!==JSON.stringify(contextValues())||active!=='labels'||before!==JSON.stringify([...selected])||mode!=='production')throw Error('Ha canviat la selecció. Torna a preparar la impressió.');
+        const fresh=data.productionRecords||[];
+        if(snapshot!==JSON.stringify(fresh.filter(r=>selected.has(r.id)).sort((x,y)=>records.findIndex(r=>r.id===x.id)-records.findIndex(r=>r.id===y.id))))throw Error('Han canviat les produccions. Torna a obrir Etiquetes.');
+      }
+      const ls=initialLabels,etibox=a.format==='etibox',page=etibox?'A4 portrait':`${a.width}mm ${a.height}mm`;
+      const sections=etibox?Array.from({length:Math.ceil(ls.length/24)},(_,i)=>`<div class="lc-sheet">${ls.slice(i*24,i*24+24).map(l=>labelHTML(l,a)).join('')}</div>`).join(''):ls.map(l=>`<div class="lc-sheet">${labelHTML(l,a)}</div>`).join('');
+      w.document.open();w.document.write(`<!doctype html><html lang="ca"><head><meta charset="utf-8"><title>Etiquetes · ARCADI GESTIÓ</title><style>@page{size:${page};margin:${etibox?'8.5mm 0':'0'}}body{margin:0;font:14px Arial,sans-serif;background:white;color:#111}.lc-sheet{${etibox?'display:grid;grid-template-columns:repeat(3,70mm);grid-template-rows:repeat(8,35mm);width:210mm;height:280mm;':'width:'+a.width+'mm;height:'+a.height+'mm;'}break-after:page;page-break-after:always}.lc-sheet:last-child{break-after:auto;page-break-after:auto}.toolbar{padding:16px}.toolbar button{padding:12px 24px}@media screen{.lc-sheet{margin:12px auto;box-shadow:0 0 4px #aaa}}@media print{.toolbar{display:none}.lc-label{outline:none!important}}</style></head><body><div class="toolbar"><button id="lcSystemPrint">Imprimir</button><p>${ls.length} etiquetes · ${esc(a.printer?'Impressora de referència: '+a.printer+'. ':'')}Selecciona la impressora al diàleg. Escala 100%, sense capçaleres ni peus.</p><p id="lcWarning"></p></div>${sections}</body></html>`);w.document.close();
+      const check=()=>{const ok=fit(w.document);w.document.getElementById('lcSystemPrint').disabled=!ok;w.document.getElementById('lcWarning').textContent=ok?'':'Hi ha etiquetes massa petites. Torna a la configuració i ajusta el format.';return ok};
+      check();w.document.getElementById('lcSystemPrint').onclick=()=>{if(check())w.print()};
+    }catch(e){w.close();alert(e.message)}
+  };
+  chooseFormat();
+  const ticket=++generation;
+  refreshKitchenState().then(()=>{if(ticket!==generation||ctx!==JSON.stringify(contextValues())||active!=='labels'||!view.querySelector('#lcRows'))return;records=(data.productionRecords||[]).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));rows()}).catch(e=>{if(view.querySelector('#lcError')){$('lcError').textContent=e.message;$('lcError').hidden=false}});
+}
 function renderBrand(){$('brandName').textContent='ARCADI GESTIO';$('brandLogo').textContent='AG'}
 function featureAllowed(featureKey, action='Consultar'){
   if (!featureKey || featureKey === 'home' || featureKey === 'company' || featureKey === 'permissions') return true;
@@ -92,7 +226,7 @@ function render(){
     html+=`<button class="${active===key?'active':''}" onclick="show('${key}')">${esc(label)}</button>`
   }
   $('nav').innerHTML=html;
-  const f={kitchen:()=>window.ProductionNeeds?.renderKitchen?.(),tpv:renderTPV,saleItems:renderSaleItems,home:renderHome,company:renderCompany,documents:renderDocuments,backup:renderBackup,suppliers:renderSuppliers,products:renderProducts,ocr:renderOCR,bases:renderBases,dishes:renderDishes,control:renderControl,employees:renderEmployees,schedules:renderSchedules,punches:renderPunches,reservations:renderReservations,permissions:renderPermissions}[active]||renderHome;
+  const f={labels:renderLabelCentre,kitchen:()=>window.ProductionNeeds?.renderKitchen?.(),tpv:renderTPV,saleItems:renderSaleItems,home:renderHome,company:renderCompany,documents:renderDocuments,backup:renderBackup,suppliers:renderSuppliers,products:renderProducts,ocr:renderOCR,bases:renderBases,dishes:renderDishes,control:renderControl,employees:renderEmployees,schedules:renderSchedules,punches:renderPunches,reservations:renderReservations,permissions:renderPermissions}[active]||renderHome;
   f();
 }
 window.show=show;
