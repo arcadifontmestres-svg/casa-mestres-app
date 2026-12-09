@@ -63,6 +63,17 @@
   }
   return plannedPacks(r)||[null];
  }
+ function labelRecord(record,state={}){
+  const r={...record};
+  if(!r.itemId)return r;
+  const collection=r.recipeType==='dish'?state.dishes:r.recipeType==='base'?state.bases:null;
+  const recipe=(collection||[]).find(x=>x.id===r.itemId&&(!x.companyId||!r.companyId||x.companyId===r.companyId));
+  if(!recipe)return r;
+  for(const key of ['life','conservation','packText']){
+   if(!String(r[key]??'').trim()&&String(recipe[key]??'').trim())r[key]=recipe[key];
+  }
+  return r;
+ }
  function documentHTML(r,label=false){
   const packing=label?labelPacks(r):plannedPacks(r);
   const title=label?'Etiquetes de producció':'Fitxa de producció';
@@ -81,5 +92,5 @@
   const content=records.map(r=>'<section class="production-record">'+registerHTML(r,plannedPacks(r))+'</section>').join('');
   return documentHTML(records[0]).replace(/<title>[\s\S]*?<\/title>/,'<title>Fitxes de producció · '+records.length+'</title>').replace('</style>','.production-record+.production-record{break-before:page;page-break-before:always}</style>').replace(/<main class="">[\s\S]*?<\/main>/,()=>'<main>'+content+'</main>').replace('Comprova la fitxa abans d’imprimir.',records.length+' fitxes seleccionades. Cada fitxa comença en una pàgina nova.');
  }
- return {unit,convert,parsePack,reference,packs,labelPacks,expiryDate,documentHTML,batchDocumentHTML};
+ return {unit,convert,parsePack,reference,packs,labelPacks,labelRecord,expiryDate,documentHTML,batchDocumentHTML};
 });

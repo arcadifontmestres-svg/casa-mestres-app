@@ -58,3 +58,17 @@ const batch=F.batchDocumentHTML([record,{...record,item:'Segona fitxa',lot:'LOT-
 assert.equal((batch.match(/class="production-record"/g)||[]).length,2);
 assert.match(batch,/LOT-DOS/);assert.match(batch,/break-before:page/);assert.match(batch,/Fons &lt;prova&gt;/);
 assert.throws(()=>F.batchDocumentHTML([]),/Selecciona/);
+
+const incompleteLot={id:'p1',itemId:'ba1',recipeType:'base',companyId:'c1',item:'MARCA ARRÒS PEIX',lot:'PROD-TEST',date:'2026-12-09',life:'',conservation:'',packText:'500 g'};
+const masters={bases:[{id:'ba1',companyId:'c1',life:'3 mesos',conservation:'Buit / congelat',packText:'1 kg'}]};
+const enriched=F.labelRecord(incompleteLot,masters);
+assert.equal(enriched.life,'3 mesos');
+assert.equal(enriched.conservation,'Buit / congelat');
+assert.equal(enriched.packText,'500 g');
+assert.equal(enriched.lot,'PROD-TEST');
+assert.equal(incompleteLot.life,'');
+assert.equal(F.labelRecord({...incompleteLot,life:'7 dies'},masters).life,'7 dies');
+assert.equal(F.labelRecord({...incompleteLot,companyId:'c2'},masters).life,'');
+assert.match(F.documentHTML(enriched,true),/09\/03\/2027/);
+assert.match(F.documentHTML(enriched,true),/Buit \/ congelat/);
+assert.equal(F.labelRecord({...incompleteLot,recipeType:'dish'}, {dishes:[{id:'ba1',life:'2 dies'}]}).life,'2 dies');
