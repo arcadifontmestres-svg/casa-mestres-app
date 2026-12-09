@@ -43,7 +43,9 @@ const sheet=F.documentHTML(record);assert.match(sheet,/Ossos/);assert.match(shee
 for(const label of ['REGISTRE DE PRODUCCIÓ','Q. prevista','Q. real','Lot MP','Hora inici','Rendiment real','VERIFICACIÓ I ARXIU'])assert.ok(sheet.includes(label));
 const completed=F.documentHTML({...record,execution:{ingredients:[{actualQty:'19',lot:'MP-123'}],actualYield:'18',incident:'<prova>',verifiedBy:'Cuina'}});
 assert.match(completed,/MP-123/);assert.match(completed,/&lt;prova&gt;/);assert.match(completed,/20 kg/);
-assert.throws(()=>F.documentHTML({...record,packQty:null},true),/envàs/);
+assert.match(F.documentHTML({...record,packQty:null,ingredients:[]},true),/Envàs:/);
+assert.deepEqual(F.labelPacks({...record,packQty:null}),[null]);
+assert.deepEqual(F.labelPacks({...record,execution:{date:'2026-12-01',actualYield:'18',packCount:'3'}}),[null,null,null]);
 console.log('Production formats: packaging, partial bags, units, reference yield and printable content OK');
 
 const batch=F.batchDocumentHTML([record,{...record,item:'Segona fitxa',lot:'LOT-DOS'}]);
