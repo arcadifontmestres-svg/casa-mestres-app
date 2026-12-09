@@ -39,5 +39,11 @@ for(const file of ['public/js/production-format.js','public/js/production-needs-
  assert.match(state.purchaseOrders[1].notes,/comandes en text/);
  assert.equal(state.productForecasts.find(x=>x.id==='other').status,'PREVISIO');
  assert.equal(state.products[0].stock,0.2);
- console.log('Production runtime: connected core, scoped persistence, ingredient scaling and proposal OK');
+ state.bases.push({id:'b',companyId,scope:'COMPANY',name:'Brou urgent',packText:'Cubeta',ingredients:[],yield:null,yieldUnit:'L'});await sandbox.ArcadiCore.refresh();
+ sandbox.ProductionNeeds.openProduction('base','b');
+ node('prod_recipe').value='base:b';node('prod_qty').value='';node('prod_yield').value='';node('prod_pack').value='';node('prod_date').value='2026-12-09';
+ await node('productionForm').onsubmit({preventDefault(){}});
+ const urgent=state.productionRecords.find(x=>x.item==='Brou urgent');assert.ok(urgent);assert.equal(urgent.quantity,null);assert.equal(urgent.recipeYield,null);assert.equal(urgent.packText,'Cubeta');assert.ok(urgent.lot);assert.equal(urgent.ingredients.length,0);
+ assert.equal(state.productForecasts.filter(x=>x.originId===urgent.id).length,0);
+ console.log('Production runtime: normal and incomplete recipe OK');
 })().catch(error=>{console.error(error);process.exitCode=1});

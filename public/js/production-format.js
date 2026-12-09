@@ -47,18 +47,27 @@
   return `<header><h2>${esc(r.centreName||r.companyName||'')}</h2><h1>REGISTRE DE PRODUCCIÓ</h1><p>Estat: ${esc(r.status||'Programada')} · Les dades reals es completen durant l’elaboració.</p></header>
    <table><tr>${cell('ELABORACIÓ',r.item)}${cell('DATA PROGRAMADA',r.date)}${cell('LOT',r.lot)}</tr><tr>${cell('Codi de recepta',r.recipeCode||r.itemId)}${cell('Responsable',r.responsible)}${cell('Partida',r.station)}</tr></table>
    <h3>INGREDIENTS · SEGONS FITXA MESTRA</h3><table><thead><tr><th>Ingredient / producte</th><th>Q. prevista</th><th>Q. real</th><th>Lot MP / observacions</th></tr></thead><tbody>${(r.ingredients||[]).map((x,i)=>`<tr><td>${esc(x.productName)}</td><td>${x.quantityPending?'Quantitat pendent a la recepta':x.asNeeded?'SCP / segons necessitat':fmt(x.qty)+' '+esc(x.unit)}</td><td>${blank(a.ingredients?.[i]?.actualQty)}</td><td>${blank(a.ingredients?.[i]?.lot)}</td></tr>`).join('')}</tbody></table>
-   <h3>RESULTAT DE PRODUCCIÓ</h3><p><b>Quantitat a produir:</b> ${fmt(r.quantity)} ${esc(r.unit)} · <b>Rendiment de referència:</b> ${r.recipeYield?fmt(r.recipeYield):'—'} ${esc(r.unit)}</p>
+   <h3>RESULTAT DE PRODUCCIÓ</h3><p><b>Quantitat a produir:</b> ${r.quantity==null?'Pendent':fmt(r.quantity)+' '+esc(r.unit)} · <b>Rendiment de referència:</b> ${r.recipeYield?fmt(r.recipeYield):'—'} ${esc(r.unit)}</p>
    <table><tr>${cell('Data real',a.date)}${cell('Hora inici',a.start)}${cell('Hora final',a.end)}${cell('Rendiment real ('+esc(r.unit)+')',a.actualYield)}</tr><tr>${cell('N. envasos reals',a.packCount)}${cell('Pes/volum previst per envàs',r.packQty?fmt(r.packQty)+' '+r.unit:r.packText)}${cell('Merma real ('+esc(r.unit)+')',a.waste)}${cell('Etiquetes previstes',packing?.length)}</tr></table>
    <h3>INCIDÈNCIES, MERMES I DESVIACIONS DEL LOT</h3><table><tr>${cell('Descripció / causa',a.incident)}</tr><tr>${cell('Acció aplicada',a.action)}</tr><tr>${cell('Observacions',a.notes||r.notes)}</tr></table>
    <h3>VERIFICACIÓ I ARXIU</h3><table><tr>${cell('Verificat per',a.verifiedBy)}${cell('Data de verificació',a.verifiedDate)}${cell('Signatura','')}</tr></table>
    <h3>ELABORACIÓ I CONSERVACIÓ</h3><p class="multiline">${esc(r.process||'No informada')}</p><p><b>Envasat:</b> ${esc(r.packText||'No informat')} · <b>Conservació:</b> ${esc(r.conservation||'No informada')}</p>${r.life?`<p><b>Vida útil segons fitxa:</b> ${esc(r.life)}</p>`:''}`;
  }
+ function plannedPacks(r){try{return Number(r.quantity)>0&&Number(r.packQty)>0?packs(r.quantity,r.packQty):null}catch{return null}}
+ function labelPacks(r){
+  const a=r.execution||{},actual=Boolean(a.date)||['Realitzada','Completada','Finalitzada'].includes(r.status),count=Number(a.packCount);
+  if(actual){
+   if(Number.isInteger(count)&&count>0&&count<=1000)return Array(count).fill(null);
+   try{if(Number(a.actualYield)>0&&Number(r.packQty)>0)return Array(packs(a.actualYield,r.packQty).length).fill(null)}catch{}
+   return [null];
+  }
+  return plannedPacks(r)||[null];
+ }
  function documentHTML(r,label=false){
-  const packing=r.packQty?packs(r.quantity,r.packQty):null;
-  if(label&&!packing)throw new Error('Revisa la producció i indica la quantitat de cada envàs abans d’imprimir etiquetes.');
+  const packing=label?labelPacks(r):plannedPacks(r);
   const title=label?'Etiquetes de producció':'Fitxa de producció';
-  const productionDate=r.execution?.date||r.date,limit=expiryDate(productionDate,r.life);
-  const text=label?packing.map(q=>`<section class="label"><div class="label-content"><h2>${esc(r.item)}</h2><p><b>Lot:</b> ${esc(r.lot)}</p><p><b>Data límit:</b> ${limit?limit.split('-').reverse().join('/'):'Pendent de definir'}</p><p><b>Contingut:</b> ${fmt(q)} ${esc(r.unit)}</p><p><b>Conservació:</b> ${esc(r.conservation||'No informada')}</p></div></section>`).join(''):'';
+  const actual=Boolean(r.execution?.date)||['Realitzada','Completada','Finalitzada'].includes(r.status),productionDate=r.execution?.date||(actual?null:r.date),limit=expiryDate(productionDate,r.life);
+  const text=label?packing.map(q=>`<section class="label"><div class="label-content"><h2>${esc(r.item)}</h2><p><b>Lot:</b> ${esc(r.lot)}</p><p><b>Data límit${actual?'':' prevista'}:</b> ${limit?limit.split('-').reverse().join('/'):'Pendent de definir'}</p><p>${q==null?'<b>Envàs:</b> '+esc(r.packText||'________'):'<b>Contingut previst:</b> '+fmt(q)+' '+esc(r.unit)}</p><p><b>Conservació:</b> ${esc(r.conservation||'No informada')}</p></div></section>`).join(''):'';
   // Explicit sheets keep each adhesive at its physical size, including a partial last sheet.
   const sheets=label?text.match(/<section class="label">[\s\S]*?<\/section>/g):null;
   const content=label?Array.from({length:Math.ceil(sheets.length/24)},(_,i)=>`<div class="label-sheet">${sheets.slice(i*24,i*24+24).join('')}</div>`).join(''):registerHTML(r,packing);
@@ -69,8 +78,8 @@
  }
  function batchDocumentHTML(records){
   if(!Array.isArray(records)||!records.length)throw new Error('Selecciona almenys una fitxa.');
-  const content=records.map(r=>'<section class="production-record">'+registerHTML(r,r.packQty?packs(r.quantity,r.packQty):null)+'</section>').join('');
+  const content=records.map(r=>'<section class="production-record">'+registerHTML(r,plannedPacks(r))+'</section>').join('');
   return documentHTML(records[0]).replace(/<title>[\s\S]*?<\/title>/,'<title>Fitxes de producció · '+records.length+'</title>').replace('</style>','.production-record+.production-record{break-before:page;page-break-before:always}</style>').replace(/<main class="">[\s\S]*?<\/main>/,()=>'<main>'+content+'</main>').replace('Comprova la fitxa abans d’imprimir.',records.length+' fitxes seleccionades. Cada fitxa comença en una pàgina nova.');
  }
- return {unit,convert,parsePack,reference,packs,expiryDate,documentHTML,batchDocumentHTML};
+ return {unit,convert,parsePack,reference,packs,labelPacks,expiryDate,documentHTML,batchDocumentHTML};
 });
