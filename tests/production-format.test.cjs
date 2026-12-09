@@ -33,12 +33,12 @@ for(const count of [1,24,25,48,80]){
  assert.equal((html.match(/class="label"/g)||[]).length,count);
  assert.equal((html.match(/class="label-sheet"/g)||[]).length,Math.ceil(count/24));
 }
-assert.doesNotMatch(labels,/Envàs 40 \/ 40|<b>Producció:<\/b>/);assert.match(labels,/<b>Data límit:<\/b> 28\/02\/2027/);assert.match(labels,/0,5 L/);assert.match(labels,/Fons &lt;prova&gt;/);
+assert.doesNotMatch(labels,/Envàs 40 \/ 40|<b>Producció:<\/b>/);assert.match(labels,/<b>Data límit prevista:<\/b> 28\/02\/2027/);assert.match(labels,/0,5 L/);assert.match(labels,/Fons &lt;prova&gt;/);
 assert.match(labels,/Congelat/);assert.match(labels,/3 mesos/);
 assert.doesNotMatch(labels,/onload=/);
 assert.ok(labels.includes("left:18mm;top:12mm;width:49mm"));
 assert.match(F.documentHTML({...record,execution:{date:'2026-12-05'}},true),/<b>Data límit:<\/b> 05\/03\/2027/);
-assert.match(F.documentHTML({...record,life:''},true),/<b>Data límit:<\/b> Pendent de definir/);
+assert.match(F.documentHTML({...record,life:''},true),/<b>Data límit prevista:<\/b> Pendent de definir/);
 const sheet=F.documentHTML(record);assert.match(sheet,/Ossos/);assert.match(sheet,/20 kg/);assert.match(sheet,/20 L/);
 for(const label of ['REGISTRE DE PRODUCCIÓ','Q. prevista','Q. real','Lot MP','Hora inici','Rendiment real','VERIFICACIÓ I ARXIU'])assert.ok(sheet.includes(label));
 const completed=F.documentHTML({...record,execution:{ingredients:[{actualQty:'19',lot:'MP-123'}],actualYield:'18',incident:'<prova>',verifiedBy:'Cuina'}});
