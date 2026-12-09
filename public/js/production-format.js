@@ -27,18 +27,18 @@
   const start=new Date(date+'T00:00:00Z');
   if(!Number.isFinite(start.getTime())||start.toISOString().slice(0,10)!==date)return null;
   const words={un:1,una:1,uno:1,dos:2,dues:2,tres:3,quatre:4,cuatro:4,cinc:5,cinco:5,sis:6,seis:6,set:7,siete:7,vuit:8,ocho:8,nou:9,nueve:9,deu:10,diez:10,onze:11,once:11,dotze:12,doce:12};
-  const normalized=String(life||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-  const match=normalized.match(/^(\d+|[a-z]+)\s+(dia|dies|dias|setmana|setmanes|semana|semanas|mes|mesos|meses|any|anys|ano|anos)$/);
+  const normalized=String(life||'').trim().toLowerCase().replace(/\s+/g,' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const match=normalized.match(/^(\d+|[a-z]+)\s+(dia|dies|dias|setmana|setmanes|semana|semanas|mes|mesos|messos|meses|any|anys|ano|anos)$/);
   if(!match)return null;
   const qty=/^\d+$/.test(match[1])?Number(match[1]):words[match[1]];
   if(!Number.isSafeInteger(qty)||qty<=0||qty>36600)return null;
   const result=new Date(start),unit=match[2];
-  if(/^(mes|any|ano)/.test(unit)){
-   const months=qty*(/^(any|ano)/.test(unit)?12:1),day=start.getUTCDate();
+  if(/^(any|ano)/.test(unit)){
+   const months=qty*12,day=start.getUTCDate();
    result.setUTCDate(1);result.setUTCMonth(result.getUTCMonth()+months);
    const last=new Date(result);last.setUTCMonth(last.getUTCMonth()+1);last.setUTCDate(0);
    result.setUTCDate(Math.min(day,last.getUTCDate()));
-  }else result.setUTCDate(result.getUTCDate()+qty*(/^(set|sem)/.test(unit)?7:1));
+  }else result.setUTCDate(result.getUTCDate()+qty*(/^mes/.test(unit)?30:/^(set|sem)/.test(unit)?7:1));
   return Number.isFinite(result.getTime())&&result.getUTCFullYear()<=9999?result.toISOString().slice(0,10):null;
  }
  function registerHTML(r,packing){
