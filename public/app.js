@@ -59,11 +59,14 @@ window.ArcadiCore={getData:()=>data,esc,n,uid,contextValues,openModal,closeModal
  }
 };
 function renderLabelCentre(){
-  const view=$('view'), ctx=JSON.stringify(contextValues()), storage='arcadi_labels_v1:'+ctx;
+  const view=$('view'), ctx=JSON.stringify(contextValues()), storage='arcadi_labels_v1:'+ctx, token=uid('labels');
+  view.dataset.labelSession=token;
+  if(!canViewFeature('labels')){view.innerHTML='<div class="notice">No tens permís per consultar les etiquetes de producció.</div>';return;}
   if(!contextValues().centreId){view.innerHTML='<div class="notice">Selecciona un centre de treball abans d’imprimir etiquetes.</div>';return;}
   const defaults={format:'etibox',width:70,height:35,font:'Arial',size:7.5,bold:true,align:'left',printer:'',offsetX:18,offsetY:12};
   let saved={};try{saved=JSON.parse(localStorage.getItem(storage)||'{}')||{}}catch{}
   const initial={...defaults,...saved};
+  let profiles=[];try{const p=JSON.parse(localStorage.getItem(storage+':profiles')||'[]');if(Array.isArray(p))profiles=p.filter(x=>x&&typeof x.name==='string'&&x.config).slice(0,30)}catch{}
   const fonts=['Arial','Verdana','Georgia','Courier New','Tahoma'];
   const formats=[['etibox','Etibox 119750 · A4, 24 × 70 × 35 mm'],['roll','Rotlle / una etiqueta per pàgina']];
   const option=(value,label,selected)=>`<option value="${esc(value)}"${value===selected?' selected':''}>${esc(label)}</option>`;
@@ -74,7 +77,7 @@ function renderLabelCentre(){
   <div id="lcProduction"><div class="grid">${fieldLabel('Estat','lcStatus','<select id="lcStatus"><option value="planned">Programades</option><option value="actual">Amb registre real / realitzades</option><option value="all">Totes</option></select>')}${fieldLabel('Cerca per nom o lot','lcSearch','<input id="lcSearch" type="search" placeholder="Nom o lot">')}</div>
   <div class="tableWrap"><table><thead><tr><th><input id="lcAll" type="checkbox" aria-label="Seleccionar totes"></th><th>Producció / lot</th><th>Data</th><th>Envasos previstos o reals</th><th>Còpies per envàs</th></tr></thead><tbody id="lcRows"></tbody></table></div></div>
   <div id="lcManualArea" hidden><div class="grid">${fieldLabel('Títol','lcTextTitle','<input id="lcTextTitle" maxlength="160" placeholder="Nom o títol">')}${fieldLabel('Nombre d’etiquetes','lcManualCount',numField('lcManualCount',1,1,1000))}</div>${fieldLabel('Text lliure','lcText','<textarea id="lcText" rows="5" maxlength="1200" placeholder="Escriu el contingut de l’etiqueta"></textarea>')}<p class="muted">Les etiquetes manuals no generen ni substitueixen registres APPCC.</p></div></div>
-  <div class="panel"><h3>Format i impressió</h3><div class="grid">${fieldLabel('Format','lcFormat',`<select id="lcFormat">${formats.map(([v,l])=>option(v,l,initial.format)).join('')}</select>`)}${fieldLabel('Impressora de referència','lcPrinter',`<input id="lcPrinter" maxlength="120" value="${esc(initial.printer)}" placeholder="Nom opcional">`)}${fieldLabel('Amplada (mm)','lcWidth',numField('lcWidth',initial.width,20,210,.5))}${fieldLabel('Alçada (mm)','lcHeight',numField('lcHeight',initial.height,15,297,.5))}${fieldLabel('Tipografia','lcFont',`<select id="lcFont">${fonts.map(v=>option(v,v,initial.font)).join('')}</select>`)}${fieldLabel('Mida (pt)','lcSize',numField('lcSize',initial.size,6,36,.5))}${fieldLabel('Alineació','lcAlign',`<select id="lcAlign">${[['left','Esquerra'],['center','Centre'],['right','Dreta']].map(([v,l])=>option(v,l,initial.align)).join('')}</select>`)}${fieldLabel('Desplaçament horitzontal (mm)','lcX',numField('lcX',initial.offsetX,0,200,.5))}${fieldLabel('Desplaçament vertical (mm)','lcY',numField('lcY',initial.offsetY,0,280,.5))}<div><label><input id="lcBold" type="checkbox"${initial.bold?' checked':''}> Títol en negreta</label></div></div><p class="muted">La impressora real se selecciona al diàleg del sistema. El perfil es desa en aquest navegador i centre.</p><div class="toolbar"><button class="btn secondary" id="lcSave">Desar configuració</button><button class="btn secondary" id="lcReset">Restablir Etibox</button></div></div>
+  <div class="panel"><h3>Format i impressió</h3><div class="grid"><div><label for="lcProfiles">Plantilles desades</label><select id="lcProfiles"><option value="">Selecciona una plantilla</option></select></div><div><label for="lcProfileName">Nom de plantilla</label><input id="lcProfileName" maxlength="60" placeholder="Ex. Etibox cuina"></div></div><div class="toolbar"><button class="btn secondary" id="lcProfileSave">Desar plantilla</button><button class="btn secondary" id="lcProfileDelete">Eliminar plantilla</button></div><div class="grid">${fieldLabel('Format','lcFormat',`<select id="lcFormat">${formats.map(([v,l])=>option(v,l,initial.format)).join('')}</select>`)}${fieldLabel('Impressora de referència','lcPrinter',`<input id="lcPrinter" maxlength="120" value="${esc(initial.printer)}" placeholder="Nom opcional">`)}${fieldLabel('Amplada (mm)','lcWidth',numField('lcWidth',initial.width,20,210,.5))}${fieldLabel('Alçada (mm)','lcHeight',numField('lcHeight',initial.height,15,297,.5))}${fieldLabel('Tipografia','lcFont',`<select id="lcFont">${fonts.map(v=>option(v,v,initial.font)).join('')}</select>`)}${fieldLabel('Mida (pt)','lcSize',numField('lcSize',initial.size,6,36,.5))}${fieldLabel('Alineació','lcAlign',`<select id="lcAlign">${[['left','Esquerra'],['center','Centre'],['right','Dreta']].map(([v,l])=>option(v,l,initial.align)).join('')}</select>`)}${fieldLabel('Desplaçament horitzontal (mm)','lcX',numField('lcX',initial.offsetX,0,200,.5))}${fieldLabel('Desplaçament vertical (mm)','lcY',numField('lcY',initial.offsetY,0,280,.5))}<div><label><input id="lcBold" type="checkbox"${initial.bold?' checked':''}> Títol en negreta</label></div></div><p class="muted">La impressora real se selecciona al diàleg del sistema. El perfil es desa en aquest navegador i centre.</p><div class="toolbar"><button class="btn secondary" id="lcSave">Desar configuració</button><button class="btn secondary" id="lcReset">Restablir Etibox</button></div></div>
   <div class="panel"><h3>Vista prèvia</h3><p id="lcTotal"></p><div id="lcPreview" style="overflow:auto;padding:8px;background:#eee"></div><p id="lcError" class="errBox" hidden></p><button class="btn" id="lcPrint">Preparar impressió conjunta</button></div>`;
   let mode='production',selected=new Map(),records=[],generation=0;
   const F=window.ProductionFormat;
@@ -161,6 +164,18 @@ function renderLabelCentre(){
     if(reset){$('lcX').value=fixed?18:2;$('lcY').value=fixed?12:2}
     update();
   }
+  function profileOptions(){
+    const select=$('lcProfiles');select.innerHTML='<option value="">Selecciona una plantilla</option>'+profiles.map((p,i)=>option(String(i),p.name,'')).join('');
+  }
+  function applySettings(a){
+    for(const [id,key] of Object.entries({lcFormat:'format',lcWidth:'width',lcHeight:'height',lcFont:'font',lcSize:'size',lcAlign:'align',lcPrinter:'printer',lcX:'offsetX',lcY:'offsetY'}))$(id).value=a[key]??defaults[key];
+    $('lcBold').checked=Boolean(a.bold);chooseFormat();
+  }
+  function persistProfiles(){localStorage.setItem(storage+':profiles',JSON.stringify(profiles))}
+  profileOptions();
+  $('lcProfiles').onchange=()=>{const v=$('lcProfiles').value;if(v==='')return;const p=profiles[Number(v)];if(p){$('lcProfileName').value=p.name;applySettings({...defaults,...p.config})}};
+  $('lcProfileSave').onclick=()=>{try{const name=$('lcProfileName').value.trim();if(!name)throw Error('Indica el nom de la plantilla.');const config=settings(),i=profiles.findIndex(p=>p.name===name);if(i<0){if(profiles.length>=30)throw Error('Màxim 30 plantilles.');profiles.push({name,config})}else{if(!confirm('Substituir la plantilla '+name+'?'))return;profiles[i]={name,config}}persistProfiles();profileOptions();$('lcProfiles').value=String(profiles.findIndex(p=>p.name===name))}catch(e){alert(e.message)}};
+  $('lcProfileDelete').onclick=()=>{const v=$('lcProfiles').value;if(v===''||!profiles[Number(v)])return;if(!confirm('Eliminar aquesta plantilla local?'))return;try{profiles.splice(Number(v),1);persistProfiles();profileOptions();$('lcProfileName').value=''}catch(e){alert(e.message)}};
   $('lcFormat').onchange=()=>chooseFormat(true);
   for(const id of ['lcWidth','lcHeight','lcFont','lcSize','lcAlign','lcBold','lcX','lcY','lcTextTitle','lcText','lcManualCount'])$(id).oninput=update;
   $('lcStatus').onchange=rows;$('lcSearch').oninput=rows;
@@ -170,13 +185,14 @@ function renderLabelCentre(){
   $('lcSave').onclick=()=>{try{localStorage.setItem(storage,JSON.stringify(settings()));alert('Configuració desada en aquest dispositiu.')}catch(e){alert(e.message)}};
   $('lcReset').onclick=()=>{$('lcFormat').value='etibox';$('lcFont').value='Arial';$('lcSize').value=7.5;$('lcBold').checked=true;$('lcAlign').value='left';chooseFormat(true)};
   $('lcPrint').onclick=async()=>{
+    if(!canViewFeature('labels')||ctx!==JSON.stringify(contextValues())||view.dataset.labelSession!==token)return alert('El context o el permís ha canviat.');
     const w=window.open('','_blank');if(!w)return alert('Permet les finestres emergents per imprimir.');
     try{
       const a=settings(),before=JSON.stringify([...selected]),initialLabels=labels();
       if(mode==='production'){
         const snapshot=JSON.stringify(records.filter(r=>selected.has(r.id)));
         await refreshKitchenState();
-        if(ctx!==JSON.stringify(contextValues())||active!=='labels'||before!==JSON.stringify([...selected])||mode!=='production')throw Error('Ha canviat la selecció. Torna a preparar la impressió.');
+        if(ctx!==JSON.stringify(contextValues())||active!=='labels'||view.dataset.labelSession!==token||!canViewFeature('labels')||before!==JSON.stringify([...selected])||mode!=='production')throw Error('Ha canviat la selecció. Torna a preparar la impressió.');
         const fresh=data.productionRecords||[];
         if(snapshot!==JSON.stringify(fresh.filter(r=>selected.has(r.id)).sort((x,y)=>records.findIndex(r=>r.id===x.id)-records.findIndex(r=>r.id===y.id))))throw Error('Han canviat les produccions. Torna a obrir Etiquetes.');
       }
@@ -189,7 +205,7 @@ function renderLabelCentre(){
   };
   chooseFormat();
   const ticket=++generation;
-  refreshKitchenState().then(()=>{if(ticket!==generation||ctx!==JSON.stringify(contextValues())||active!=='labels'||!view.querySelector('#lcRows'))return;records=(data.productionRecords||[]).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));rows()}).catch(e=>{if(view.querySelector('#lcError')){$('lcError').textContent=e.message;$('lcError').hidden=false}});
+  refreshKitchenState().then(()=>{if(ticket!==generation||ctx!==JSON.stringify(contextValues())||active!=='labels'||view.dataset.labelSession!==token||!canViewFeature('labels')||!view.querySelector('#lcRows'))return;records=(data.productionRecords||[]).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));rows()}).catch(e=>{if(view.dataset.labelSession===token&&view.querySelector('#lcError')){$('lcError').textContent=e.message;$('lcError').hidden=false}});
 }
 function renderBrand(){$('brandName').textContent='ARCADI GESTIO';$('brandLogo').textContent='AG'}
 function featureAllowed(featureKey, action='Consultar'){
